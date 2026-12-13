@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { resolve } from "node:path";
 
 const api = "http://127.0.0.1:18080";
 
@@ -27,6 +28,9 @@ test("the website books and cancels SQLite inventory that survives a reload", as
   await page.getByRole("button", { name: /Quick Reserve/ }).click();
   await page.getByRole("button", { name: "Confirm Reservation" }).click();
   await expect(page.getByText("Booking confirmed", { exact: true })).toBeVisible();
+  if (process.env.E2E_SCREENSHOTS) {
+    await page.screenshot({ path: resolve(process.env.E2E_SCREENSHOTS, "booking-confirmation.png") });
+  }
 
   const events = async () => (await (await request.get(api + "/api/events", { headers: adminHeaders })).json())
     .find(event => event.event_code === "LIVE-1");
