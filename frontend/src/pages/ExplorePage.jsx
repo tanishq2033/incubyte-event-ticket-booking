@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { MapPin, RotateCcw, Search, SlidersHorizontal } from "lucide-react";
 import { CATEGORIES } from "../data/mockData.js";
 import { useGather } from "../context/GatherContext.jsx";
 import EventCard from "../components/EventCard.jsx";
-import { isEventStarted } from "../utils/format.js";
+import { eventFromApi } from "../bookingData.js";
 
 export default function ExplorePage() {
-  const { events } = useGather();
+  const { events, currentUser, searchEvents } = useGather();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [nameQuery, setNameQuery] = useState(searchParams.get("q") || "");
@@ -17,7 +17,8 @@ export default function ExplorePage() {
   const [endDate, setEndDate] = useState(searchParams.get("endDate") || "");
   const [minPrice, setMinPrice] = useState(searchParams.get("minPrice") || "");
   const [maxPrice, setMaxPrice] = useState(searchParams.get("maxPrice") || "");
-  const [includePast, setIncludePast] = useState(false);
+  const [matches, setMatches] = useState([]);
+  const [searchError, setSearchError] = useState("");
 
   useEffect(() => {
     setNameQuery(searchParams.get("q") || "");
@@ -41,46 +42,45 @@ export default function ExplorePage() {
     setEndDate("");
     setMinPrice("");
     setMaxPrice("");
-    setIncludePast(false);
     setSearchParams({}, { replace: true });
   }
 
-  const hasActiveFilters = Boolean(
-    nameQuery || venueQuery || category || startDate || endDate || minPrice || maxPrice || includePast,
-  );
+  const filters = new URLSearchParams(Object.entries({
+    name: nameQuery.trim(), venue: venueQuery.trim(), category,
+    start_date: startDate, end_date: endDate, min_price: minPrice, max_price: maxPrice,
+  }).filter(([, value]) => value !== "")).toString();
+  const hasActiveFilters = Boolean(filters);
+  const categories = [...new Set([...CATEGORIES, ...events.map(event => event.category)])].sort();
+  const filteredEvents = hasActiveFilters ? matches : events;
 
-  const filteredEvents = useMemo(() => {
-    const q = nameQuery.trim().toLowerCase();
-    const v = venueQuery.trim().toLowerCase();
-    const minP = minPrice !== "" ? Number(minPrice) : null;
-    const maxP = maxPrice !== "" ? Number(maxPrice) : null;
+  useEffect(() => {
+    if (!filters || !currentUser) return;
+    const controller = new AbortController();
+    setSearchError("");
+    const timer = window.setTimeout(() => {
+      searchEvents(`/api/events/search?${filters}`, { signal: controller.signal })
+        .then(rows => {
+          if (!controller.signal.aborted) setMatches(rows.map(eventFromApi));
+        })
+        .catch(error => {
+          if (!controller.signal.aborted) {
+            setSearchError(error.message);
+            setMatches([]);
+          }
+        });
+    }, 180);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [filters, currentUser, searchEvents]);
 
-    return events
-      .filter((ev) => {
-        if (!includePast && isEventStarted(ev.eventDatetime)) return false;
-        if (q) {
-          const matchText = `${ev.name} ${ev.description} ${ev.eventCode}`.toLowerCase();
-          if (!matchText.includes(q)) return false;
-        }
-        if (v) {
-          const matchVenue = `${ev.venue} ${ev.city} ${ev.address}`.toLowerCase();
-          if (!matchVenue.includes(v)) return false;
-        }
-        if (category && ev.category !== category) return false;
-        if (startDate) {
-          const eventDay = new Date(ev.eventDatetime).toISOString().slice(0, 10);
-          if (eventDay < startDate) return false;
-        }
-        if (endDate) {
-          const eventDay = new Date(ev.eventDatetime).toISOString().slice(0, 10);
-          if (eventDay > endDate) return false;
-        }
-        if (minP !== null && !Number.isNaN(minP) && ev.ticketPrice < minP) return false;
-        if (maxP !== null && !Number.isNaN(maxP) && ev.ticketPrice > maxP) return false;
-        return true;
-      })
-      .sort((a, b) => new Date(a.eventDatetime) - new Date(b.eventDatetime));
-  }, [events, includePast, nameQuery, venueQuery, category, startDate, endDate, minPrice, maxPrice]);
+  if (!currentUser) {
+    return <div className="mx-auto max-w-xl px-4 py-20 text-center">
+      <h1 className="text-2xl font-semibold">Sign in to explore upcoming events</h1>
+      <Link className="mt-4 inline-block underline" to={`/login?redirect=${encodeURIComponent("/explore?" + searchParams)}`}>Sign In</Link>
+    </div>;
+  }
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
@@ -97,17 +97,6 @@ export default function ExplorePage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-4 text-sm text-[#77736E]">
-          <label className="inline-flex cursor-pointer items-center gap-2 select-none">
-            <input
-              type="checkbox"
-              checked={includePast}
-              onChange={(e) => setIncludePast(e.target.checked)}
-              className="h-4 w-4 rounded border-[#CFCAC0] accent-[#A65D43]"
-            />
-            <span>Include past events</span>
-          </label>
-        </div>
       </div>
 
       {/* Filter Panel */}
@@ -131,7 +120,7 @@ export default function ExplorePage() {
           </label>
 
           <label className="lg:col-span-3">
-            <span className="mb-1 block text-xs font-medium text-[#77736E]">Venue or city</span>
+            <span className="mb-1 block text-xs font-medium text-[#77736E]">Venue</span>
             <div className="flex items-center gap-2 rounded-md border border-[#E8E5DF] bg-[#FAF9F6] px-3 py-2 focus-within:border-[#A65D43]">
               <MapPin className="h-4 w-4 shrink-0 text-[#77736E]" />
               <input
@@ -152,7 +141,7 @@ export default function ExplorePage() {
               className="w-full rounded-md border border-[#E8E5DF] bg-[#FAF9F6] px-3 py-2 text-sm text-[#191919] focus:border-[#A65D43] focus:outline-none"
             >
               <option value="">All categories</option>
-              {CATEGORIES.map((cat) => (
+              {categories.map((cat) => (
                 <option key={cat} value={cat}>
                   {cat}
                 </option>
@@ -221,6 +210,8 @@ export default function ExplorePage() {
           </label>
         </div>
       </section>
+
+      {searchError && <p role="alert">{searchError}</p>}
 
       {/* Results Header */}
       <div className="mt-6 flex items-center justify-between text-xs text-[#77736E]">

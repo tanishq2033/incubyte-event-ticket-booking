@@ -8,6 +8,7 @@ import BookingSessionGate from "./components/BookingSessionGate.jsx";
 import HomePage from "./pages/HomePage.jsx";
 import ExplorePage from "./pages/ExplorePage.jsx";
 import EventDetailsPage from "./pages/EventDetailsPage.jsx";
+import VenueBookingPage from "./pages/VenueBookingPage.jsx";
 import BookingFlowPage from "./pages/BookingFlowPage.jsx";
 import BookingConfirmationPage from "./pages/BookingConfirmationPage.jsx";
 import MyTicketsPage from "./pages/MyTicketsPage.jsx";
@@ -36,6 +37,7 @@ export function AppRoutes() {
           <Route path="/" element={<HomePage />} />
           <Route path="/explore" element={<ExplorePage />} />
           <Route path="/events/:id" element={<EventDetailsPage />} />
+          <Route path="/events/:id/seats" element={<VenueBookingPage />} />
           <Route path="/book/:id" element={<BookingFlowPage />} />
           <Route path="/bookings/:bookingId/confirmation" element={<BookingConfirmationPage />} />
           <Route path="/my-tickets" element={<MyTicketsPage />} />

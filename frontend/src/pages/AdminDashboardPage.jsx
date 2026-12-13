@@ -13,7 +13,7 @@ import {
 } from "../utils/format.js";
 
 export default function AdminDashboardPage() {
-  const { events, currentUser, deleteEvent, addSeats } = useGather();
+  const { events, currentUser, deleteEvent, addSeats, showToast } = useGather();
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -73,10 +73,10 @@ export default function AdminDashboardPage() {
     );
   }
 
-  function handleAddSeatsSubmit(e) {
+  async function handleAddSeatsSubmit(e) {
     e.preventDefault();
     setSeatError("");
-    const result = addSeats(seatTarget.id, Number(seatInput));
+    const result = await addSeats(seatTarget.id, Number(seatInput));
     if (result.error) {
       setSeatError(result.error);
       return;
@@ -174,9 +174,6 @@ export default function AdminDashboardPage() {
           <tbody className="divide-y divide-[#E8E5DF]">
             {filteredEvents.map((ev) => {
               const status = getAvailabilityStatus(ev);
-              const pct = ev.totalSeats
-                ? Math.round((ev.availableSeats / ev.totalSeats) * 100)
-                : 0;
               return (
                 <tr key={ev.id} className="transition-colors hover:bg-[#FAF9F6]/60">
                   <td className="px-5 py-4">
@@ -218,14 +215,8 @@ export default function AdminDashboardPage() {
                       <span
                         className={`inline-flex rounded border px-2 py-0.5 text-[11px] font-medium ${status.tone}`}
                       >
-                        {ev.availableSeats} / {ev.totalSeats}
+                        {ev.availableSeats} available
                       </span>
-                    </div>
-                    <div className="mt-1.5 h-1.5 w-24 overflow-hidden rounded-full bg-[#F3F0EA]">
-                      <div
-                        className="h-full bg-[#A65D43]"
-                        style={{ width: `${Math.min(100, pct)}%` }}
-                      />
                     </div>
                   </td>
 
@@ -296,7 +287,7 @@ export default function AdminDashboardPage() {
                     <span
                       className={`inline-flex rounded border px-2 py-0.5 text-[10px] font-medium ${status.tone}`}
                     >
-                      {ev.availableSeats} / {ev.totalSeats} seats
+                      {ev.availableSeats} available seats
                     </span>
                   </div>
                   <h2 className="mt-1 text-sm font-medium text-[#191919]">{ev.name}</h2>
@@ -354,8 +345,7 @@ export default function AdminDashboardPage() {
             </h2>
             <p className="mt-1 text-xs text-[#77736E]">
               {seatTarget.name} currently has{" "}
-              <strong className="text-[#191919]">{seatTarget.availableSeats}</strong> available of{" "}
-              {seatTarget.totalSeats} total seats.
+              <strong className="text-[#191919]">{seatTarget.availableSeats}</strong> seats available.
             </p>
 
             <label className="mt-4 block">
@@ -406,8 +396,11 @@ export default function AdminDashboardPage() {
         confirmLabel="Delete Event"
         cancelLabel="Cancel"
         destructive
-        onConfirm={() => {
-          if (deleteTarget) deleteEvent(deleteTarget.id);
+        onConfirm={async () => {
+          if (deleteTarget) {
+            const result = await deleteEvent(deleteTarget.id);
+            if (result.error) showToast(result.error, "error");
+          }
         }}
         onClose={() => setDeleteTarget(null)}
       />

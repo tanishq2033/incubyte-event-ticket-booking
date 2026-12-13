@@ -17,12 +17,19 @@ export default function BookingFlowPage() {
 
   const event = events.find((e) => e.id === id);
   const initialQty = Math.max(1, Number(searchParams.get("qty")) || 1);
+  const selectedSection = searchParams.get("section") || "";
+  const seatsParam = searchParams.get("seats") || "";
+  const selectedSeatLabels = seatsParam
+    ? seatsParam.split(",").map((s) => s.trim()).filter(Boolean)
+    : [];
+  const effectiveUnitPrice = event?.ticketPrice || 0;
 
   const [quantity, setQuantity] = useState(initialQty);
   const [attendeeName, setAttendeeName] = useState(currentUser?.name || "");
   const [attendeeEmail, setAttendeeEmail] = useState(currentUser?.email || "");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   if (!event) {
     return (
@@ -57,12 +64,12 @@ export default function BookingFlowPage() {
 
   const started = isEventStarted(event.eventDatetime);
   const maxSelectable = Math.max(1, Math.min(10, event.availableSeats));
-  const safeQuantity = Math.min(quantity, maxSelectable);
-  const subtotal = event.ticketPrice * safeQuantity;
+  const safeQuantity = selectedSeatLabels.length > 0 ? selectedSeatLabels.length : Math.min(quantity, maxSelectable);
+  const subtotal = effectiveUnitPrice * safeQuantity;
   const serviceFee = 0;
   const total = subtotal + serviceFee;
 
-  function handleConfirm(e) {
+  async function handleConfirm(e) {
     e.preventDefault();
     setError("");
     if (!attendeeName.trim()) {
@@ -74,12 +81,9 @@ export default function BookingFlowPage() {
       return;
     }
 
-    const result = bookEvent({
-      eventId: event.id,
-      tickets: safeQuantity,
-      attendeeName,
-      attendeeEmail,
-    });
+    setBusy(true);
+    const result = await bookEvent({ eventId: event.id, tickets: safeQuantity });
+    setBusy(false);
 
     if (result.error) {
       setError(result.error);
@@ -111,42 +115,61 @@ export default function BookingFlowPage() {
         {/* Left Column: Ticket Selection & Attendee Details */}
         <div className="space-y-6 lg:col-span-7">
           <section className="rounded-md border border-[#E8E5DF] bg-white p-5 sm:p-6">
-            <h2 className="text-base font-medium text-[#191919]">1. Ticket quantity</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-medium text-[#191919]">1. Ticket selection</h2>
+              <Link
+                to={`/events/${event.id}/seats?qty=${safeQuantity}`}
+                className="text-xs font-medium text-[#A65D43] hover:underline"
+              >
+                {selectedSection ? "Change seats on map" : "Choose seats on map →"}
+              </Link>
+            </div>
             <p className="mt-1 text-xs text-[#77736E]">
               {event.availableSeats} seats currently remaining for this event.
             </p>
 
             <div className="mt-4 flex items-center justify-between rounded-md border border-[#E8E5DF] bg-[#FAF9F6] px-4 py-3">
               <div>
-                <p className="text-sm font-medium text-[#191919]">General Admission</p>
+                <p className="text-sm font-medium text-[#191919]">
+                  {selectedSection || "General Admission"}
+                </p>
                 <p className="text-xs text-[#77736E]">
-                  {formatCurrency(event.ticketPrice)} per ticket
+                  {formatCurrency(effectiveUnitPrice)} per ticket
+                  {selectedSeatLabels.length > 0
+                    ? ` · Seats: ${selectedSeatLabels.join(", ")}`
+                    : ""}
                 </p>
               </div>
 
-              <div className="inline-flex items-center rounded-md border border-[#E8E5DF] bg-white">
-                <button
-                  type="button"
-                  aria-label="Decrease quantity"
-                  disabled={safeQuantity <= 1 || started || event.availableSeats === 0}
-                  onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                  className="flex h-9 w-9 items-center justify-center text-[#191919] hover:bg-[#FAF9F6] disabled:opacity-40"
-                >
-                  <Minus className="h-3.5 w-3.5" />
-                </button>
-                <span className="w-10 text-center text-sm font-medium text-[#191919]">
-                  {event.availableSeats === 0 ? 0 : safeQuantity}
+              {selectedSeatLabels.length > 0 ? (
+                <span className="rounded border border-[#E8E5DF] bg-white px-3 py-1.5 font-mono text-xs font-medium text-[#191919]">
+                  {safeQuantity} {safeQuantity === 1 ? "seat" : "seats"}
                 </span>
-                <button
-                  type="button"
-                  aria-label="Increase quantity"
-                  disabled={safeQuantity >= maxSelectable || started || event.availableSeats === 0}
-                  onClick={() => setQuantity((q) => Math.min(maxSelectable, q + 1))}
-                  className="flex h-9 w-9 items-center justify-center text-[#191919] hover:bg-[#FAF9F6] disabled:opacity-40"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                </button>
-              </div>
+              ) : (
+                <div className="inline-flex items-center rounded-md border border-[#E8E5DF] bg-white">
+                  <button
+                    type="button"
+                    aria-label="Decrease quantity"
+                    disabled={safeQuantity <= 1 || started || event.availableSeats === 0}
+                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                    className="flex h-9 w-9 items-center justify-center text-[#191919] hover:bg-[#FAF9F6] disabled:opacity-40"
+                  >
+                    <Minus className="h-3.5 w-3.5" />
+                  </button>
+                  <span className="w-10 text-center text-sm font-medium text-[#191919]">
+                    {event.availableSeats === 0 ? 0 : safeQuantity}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Increase quantity"
+                    disabled={safeQuantity >= maxSelectable || started || event.availableSeats === 0}
+                    onClick={() => setQuantity((q) => Math.min(maxSelectable, q + 1))}
+                    className="flex h-9 w-9 items-center justify-center text-[#191919] hover:bg-[#FAF9F6] disabled:opacity-40"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
             </div>
           </section>
 
@@ -205,7 +228,7 @@ export default function BookingFlowPage() {
               </span>
             </div>
             <p className="mt-2 text-xs leading-relaxed text-[#77736E]">
-              No payment card is charged in this frontend preview. Confirming immediately issues a
+              No payment is collected for this reservation. Confirming immediately issues a
               sample booking pass and updates seat availability locally.
             </p>
           </section>
@@ -260,9 +283,18 @@ export default function BookingFlowPage() {
             </div>
 
             <dl className="mt-4 space-y-2.5 text-sm">
+              {selectedSection && (
+                <div className="flex justify-between text-[#77736E]">
+                  <dt>Section &amp; Seats</dt>
+                  <dd className="text-right font-medium text-[#191919]">
+                    {selectedSection}
+                    {selectedSeatLabels.length > 0 ? ` (${selectedSeatLabels.join(", ")})` : ""}
+                  </dd>
+                </div>
+              )}
               <div className="flex justify-between text-[#77736E]">
                 <dt>
-                  Tickets ({safeQuantity} × {formatCurrency(event.ticketPrice)})
+                  Tickets ({safeQuantity} × {formatCurrency(effectiveUnitPrice)})
                 </dt>
                 <dd className="text-[#191919]">{formatCurrency(subtotal)}</dd>
               </div>
@@ -278,7 +310,7 @@ export default function BookingFlowPage() {
 
             <button
               type="submit"
-              disabled={started || event.availableSeats === 0}
+              disabled={busy || started || event.availableSeats === 0}
               className="mt-6 w-full rounded-md bg-[#A65D43] py-3 text-sm font-medium text-white transition-colors hover:bg-[#8E4D36] disabled:cursor-not-allowed disabled:bg-[#E8E5DF] disabled:text-[#77736E]"
             >
               Confirm Reservation

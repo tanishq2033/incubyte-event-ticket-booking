@@ -12,7 +12,7 @@ export default function BookingConfirmationPage() {
   const { bookings, events } = useGather();
 
   const booking = bookings.find((b) => b.id === bookingId);
-  const event = booking ? events.find((e) => e.id === booking.eventId) : null;
+  const event = booking ? events.find((e) => e.id === booking.eventId) ?? booking.event : null;
 
   if (!booking || !event) {
     return (
@@ -49,7 +49,7 @@ export default function BookingConfirmationPage() {
         </div>
 
         <p className="mt-4 text-sm leading-relaxed text-[#77736E]">
-          A confirmation copy has been issued for <strong className="text-[#191919]">{booking.attendeeEmail}</strong>.
+          This reservation is saved under <strong className="text-[#191919]">{booking.attendeeEmail}</strong>.
           Present your booking reference at the venue entrance.
         </p>
 
@@ -88,6 +88,8 @@ export default function BookingConfirmationPage() {
             <dt className="text-xs text-[#77736E]">Tickets</dt>
             <dd className="mt-1 text-sm font-medium text-[#191919]">
               {booking.tickets} {booking.tickets === 1 ? "seat" : "seats"}
+              {booking.sectionName ? ` · ${booking.sectionName}` : ""}
+              {booking.seatLabels?.length ? ` (${booking.seatLabels.join(", ")})` : ""}
             </dd>
           </div>
           <div>

@@ -249,18 +249,29 @@ export default function EventDetailsPage() {
                   </Link>
                 </div>
               ) : (
-                <button
-                  type="button"
-                  disabled={!canBook}
-                  onClick={handleProceed}
-                  className="mt-5 w-full rounded-md bg-[#A65D43] py-3 text-sm font-medium text-white transition-colors hover:bg-[#8E4D36] disabled:cursor-not-allowed disabled:bg-[#E8E5DF] disabled:text-[#77736E]"
-                >
-                  {started
-                    ? "Event has already started"
-                    : soldOut
-                      ? "Sold out"
-                      : "Reserve Tickets"}
-                </button>
+                <div className="mt-5 space-y-2.5">
+                  <button
+                    type="button"
+                    disabled={!canBook}
+                    onClick={() => navigate(`/events/${event.id}/seats`)}
+                    className="w-full rounded-md bg-[#A65D43] py-3 text-sm font-medium text-white transition-colors hover:bg-[#8E4D36] disabled:cursor-not-allowed disabled:bg-[#E8E5DF] disabled:text-[#77736E]"
+                  >
+                    {started
+                      ? "Event has already started"
+                      : soldOut
+                        ? "Sold out"
+                        : "Select Seats on Map"}
+                  </button>
+                  {canBook && (
+                    <button
+                      type="button"
+                      onClick={handleProceed}
+                      className="w-full rounded-md border border-[#E8E5DF] bg-[#FAF9F6] py-2.5 text-sm font-medium text-[#191919] transition-colors hover:bg-[#F3F0EA]"
+                    >
+                      Quick Reserve ({safeQuantity} {safeQuantity === 1 ? "ticket" : "tickets"})
+                    </button>
+                  )}
+                </div>
               )}
 
               <p className="mt-3 text-center text-xs text-[#77736E]">

@@ -19,7 +19,7 @@ const TABS = [
 ];
 
 export default function MyTicketsPage() {
-  const { currentUser, userBookings, cancelBooking } = useGather();
+  const { currentUser, userBookings, cancelBooking, showToast } = useGather();
   const [activeTab, setActiveTab] = useState("all");
   const [selectedBooking, setSelectedBooking] = useState(null);
   const [cancelTarget, setCancelTarget] = useState(null);
@@ -191,7 +191,13 @@ export default function MyTicketsPage() {
                     </p>
                     <p className="text-xs text-[#77736E]">
                       {booking.tickets} {booking.tickets === 1 ? "ticket" : "tickets"}
+                      {booking.sectionName ? ` · ${booking.sectionName}` : ""}
                     </p>
+                    {booking.seatLabels?.length > 0 && (
+                      <p className="mt-0.5 font-mono text-[11px] text-[#77736E]">
+                        Seats {booking.seatLabels.join(", ")}
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -289,8 +295,19 @@ export default function MyTicketsPage() {
               </div>
               <div className="flex justify-between">
                 <dt className="text-[#77736E]">Tickets reserved</dt>
-                <dd className="font-medium text-[#191919]">{selectedBooking.tickets}</dd>
+                <dd className="font-medium text-[#191919]">
+                  {selectedBooking.tickets}
+                  {selectedBooking.sectionName ? ` · ${selectedBooking.sectionName}` : ""}
+                </dd>
               </div>
+              {selectedBooking.seatLabels?.length > 0 && (
+                <div className="flex justify-between">
+                  <dt className="text-[#77736E]">Assigned seats</dt>
+                  <dd className="font-mono text-xs font-medium text-[#191919]">
+                    {selectedBooking.seatLabels.join(", ")}
+                  </dd>
+                </div>
+              )}
               <div className="flex justify-between">
                 <dt className="text-[#77736E]">Total paid</dt>
                 <dd className="font-semibold text-[#191919]">
@@ -336,8 +353,11 @@ export default function MyTicketsPage() {
         confirmLabel="Cancel Booking"
         cancelLabel="Keep Tickets"
         destructive
-        onConfirm={() => {
-          if (cancelTarget) cancelBooking(cancelTarget.id);
+        onConfirm={async () => {
+          if (cancelTarget) {
+            const result = await cancelBooking(cancelTarget.id);
+            if (result.error) showToast(result.error, "error");
+          }
         }}
         onClose={() => setCancelTarget(null)}
       />

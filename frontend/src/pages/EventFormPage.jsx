@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
-import { CATEGORIES, IMAGE_OPTIONS } from "../data/mockData.js";
+import { CATEGORIES } from "../data/mockData.js";
 import { useGather } from "../context/GatherContext.jsx";
 import { formatDateTimeInput } from "../utils/format.js";
 
@@ -18,39 +18,29 @@ export default function EventFormPage() {
     name: "",
     category: CATEGORIES[0],
     venue: "",
-    city: "",
-    address: "",
     eventDatetime: "",
     ticketPrice: "45",
     totalSeats: "40",
-    organizer: "gather. Curated",
-    duration: "2 hours",
-    imageUrl: IMAGE_OPTIONS[0].url,
-    description: "",
-    featured: false,
   });
   const [error, setError] = useState("");
 
+  const [originalForm, setOriginalForm] = useState(null);
+  const [busy, setBusy] = useState(false);
+
   useEffect(() => {
-    if (existing) {
-      setForm({
-        eventCode: existing.eventCode,
-        name: existing.name,
-        category: existing.category,
-        venue: existing.venue,
-        city: existing.city,
-        address: existing.address,
-        eventDatetime: formatDateTimeInput(existing.eventDatetime),
-        ticketPrice: String(existing.ticketPrice),
-        totalSeats: String(existing.totalSeats),
-        organizer: existing.organizer,
-        duration: existing.duration,
-        imageUrl: existing.imageUrl,
-        description: existing.description,
-        featured: Boolean(existing.featured),
-      });
-    }
-  }, [existing]);
+    if (!existing) return;
+    const draft = {
+      eventCode: existing.eventCode,
+      name: existing.name,
+      category: existing.category,
+      venue: existing.venue,
+      eventDatetime: formatDateTimeInput(existing.eventDatetime),
+      ticketPrice: String(existing.ticketPrice),
+      totalSeats: String(existing.availableSeats),
+    };
+    setForm(draft);
+    setOriginalForm(draft);
+  }, [existing?.id]);
 
   if (!currentUser || currentUser.role !== "admin") {
     return (
@@ -84,7 +74,7 @@ export default function EventFormPage() {
     setForm((prev) => ({ ...prev, [field]: value }));
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
     setError("");
 
@@ -96,12 +86,14 @@ export default function EventFormPage() {
       setError("Ticket price must be zero or greater.");
       return;
     }
-    if (!Number.isInteger(Number(form.totalSeats)) || Number(form.totalSeats) < 1) {
-      setError("Total seats must be a whole number of at least 1.");
+    if (!Number.isInteger(Number(form.totalSeats)) || Number(form.totalSeats) < 0) {
+      setError("Available seats must be a non-negative whole number.");
       return;
     }
 
-    const result = isEdit ? updateEvent(existing.id, form) : createEvent(form);
+    setBusy(true);
+    const result = isEdit ? await updateEvent(existing.id, form, originalForm) : await createEvent(form);
+    setBusy(false);
     if (result.error) {
       setError(result.error);
       return;
@@ -163,7 +155,7 @@ export default function EventFormPage() {
               onChange={(e) => updateField("category", e.target.value)}
               className="w-full rounded-md border border-[#E8E5DF] bg-[#FAF9F6] px-3 py-2.5 text-sm text-[#191919] focus:border-[#A65D43] focus:outline-none"
             >
-              {CATEGORIES.map((cat) => (
+              {[...new Set([...CATEGORIES, form.category])].map((cat) => (
                 <option key={cat} value={cat}>
                   {cat}
                 </option>
@@ -184,29 +176,6 @@ export default function EventFormPage() {
           </label>
 
           <label className="block">
-            <span className="mb-1.5 block text-xs font-medium text-[#191919]">City *</span>
-            <input
-              type="text"
-              required
-              value={form.city}
-              onChange={(e) => updateField("city", e.target.value)}
-              placeholder="San Francisco"
-              className="w-full rounded-md border border-[#E8E5DF] bg-[#FAF9F6] px-3 py-2.5 text-sm text-[#191919] focus:border-[#A65D43] focus:outline-none"
-            />
-          </label>
-
-          <label className="block sm:col-span-2">
-            <span className="mb-1.5 block text-xs font-medium text-[#191919]">Street address</span>
-            <input
-              type="text"
-              value={form.address}
-              onChange={(e) => updateField("address", e.target.value)}
-              placeholder="420 Fulton Street, San Francisco, CA"
-              className="w-full rounded-md border border-[#E8E5DF] bg-[#FAF9F6] px-3 py-2.5 text-sm text-[#191919] focus:border-[#A65D43] focus:outline-none"
-            />
-          </label>
-
-          <label className="block">
             <span className="mb-1.5 block text-xs font-medium text-[#191919]">
               Date &amp; time *
             </span>
@@ -215,17 +184,6 @@ export default function EventFormPage() {
               required
               value={form.eventDatetime}
               onChange={(e) => updateField("eventDatetime", e.target.value)}
-              className="w-full rounded-md border border-[#E8E5DF] bg-[#FAF9F6] px-3 py-2.5 text-sm text-[#191919] focus:border-[#A65D43] focus:outline-none"
-            />
-          </label>
-
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-medium text-[#191919]">Duration</span>
-            <input
-              type="text"
-              value={form.duration}
-              onChange={(e) => updateField("duration", e.target.value)}
-              placeholder="2 hours"
               className="w-full rounded-md border border-[#E8E5DF] bg-[#FAF9F6] px-3 py-2.5 text-sm text-[#191919] focus:border-[#A65D43] focus:outline-none"
             />
           </label>
@@ -247,11 +205,11 @@ export default function EventFormPage() {
 
           <label className="block">
             <span className="mb-1.5 block text-xs font-medium text-[#191919]">
-              Total seats *
+              Available seats *
             </span>
             <input
               type="number"
-              min="1"
+              min="0"
               step="1"
               required
               value={form.totalSeats}
@@ -260,83 +218,11 @@ export default function EventFormPage() {
             />
             {isEdit && existing && (
               <span className="mt-1 block text-[11px] text-[#77736E]">
-                Currently {existing.availableSeats} of {existing.totalSeats} seats available.
+                Currently {existing.availableSeats} seats available.
               </span>
             )}
           </label>
 
-          <label className="block sm:col-span-2">
-            <span className="mb-1.5 block text-xs font-medium text-[#191919]">
-              Editorial description *
-            </span>
-            <textarea
-              rows={4}
-              required
-              value={form.description}
-              onChange={(e) => updateField("description", e.target.value)}
-              placeholder="Describe the atmosphere, program, and who should attend..."
-              className="w-full rounded-md border border-[#E8E5DF] bg-[#FAF9F6] px-3 py-2.5 text-sm text-[#191919] focus:border-[#A65D43] focus:outline-none"
-            />
-          </label>
-
-          {/* Image Picker with Live Preview */}
-          <div className="sm:col-span-2">
-            <span className="mb-1.5 block text-xs font-medium text-[#191919]">
-              Cover photograph
-            </span>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
-              <div className="space-y-3 sm:col-span-7">
-                <select
-                  value={
-                    IMAGE_OPTIONS.some((o) => o.url === form.imageUrl) ? form.imageUrl : "__custom"
-                  }
-                  onChange={(e) => {
-                    if (e.target.value !== "__custom") updateField("imageUrl", e.target.value);
-                  }}
-                  className="w-full rounded-md border border-[#E8E5DF] bg-[#FAF9F6] px-3 py-2.5 text-sm text-[#191919] focus:border-[#A65D43] focus:outline-none"
-                >
-                  {IMAGE_OPTIONS.map((opt) => (
-                    <option key={opt.url} value={opt.url}>
-                      {opt.label}
-                    </option>
-                  ))}
-                  {!IMAGE_OPTIONS.some((o) => o.url === form.imageUrl) && (
-                    <option value="__custom">Custom image URL</option>
-                  )}
-                </select>
-
-                <input
-                  type="text"
-                  value={form.imageUrl}
-                  onChange={(e) => updateField("imageUrl", e.target.value)}
-                  placeholder="/images/event-jazz.jpg"
-                  className="w-full rounded-md border border-[#E8E5DF] bg-[#FAF9F6] px-3 py-2 text-xs text-[#77736E] focus:border-[#A65D43] focus:outline-none"
-                />
-              </div>
-
-              <div className="overflow-hidden rounded-md border border-[#E8E5DF] bg-[#F3F0EA] sm:col-span-5">
-                <div className="aspect-[16/10] w-full">
-                  <img
-                    src={form.imageUrl}
-                    alt="Event cover preview"
-                    className="h-full w-full object-cover"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <label className="flex cursor-pointer items-center gap-2.5 sm:col-span-2">
-            <input
-              type="checkbox"
-              checked={form.featured}
-              onChange={(e) => updateField("featured", e.target.checked)}
-              className="h-4 w-4 rounded border-[#CFCAC0] accent-[#A65D43]"
-            />
-            <span className="text-sm text-[#191919]">
-              Feature this gathering on the homepage hero spotlight
-            </span>
-          </label>
         </div>
 
         {error && (
@@ -356,7 +242,7 @@ export default function EventFormPage() {
             Cancel
           </Link>
           <button
-            type="submit"
+            type="submit" disabled={busy || (isEdit && !originalForm)}
             className="rounded-md bg-[#A65D43] px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#8E4D36]"
           >
             {isEdit ? "Save Changes" : "Publish Event"}
