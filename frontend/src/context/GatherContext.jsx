@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { INITIAL_BOOKINGS, INITIAL_EVENTS } from "../data/mockData.js";
-import { apiRequest } from "../api.js";
+import { readAuthSession, requestAuthSession, storeAuthSession } from "../authSession.js";
 import { isEventStarted } from "../utils/format.js";
 
 const GatherContext = createContext(null);
@@ -8,14 +8,7 @@ const GatherContext = createContext(null);
 export function GatherProvider({ children }) {
   const [events, setEvents] = useState(INITIAL_EVENTS);
   const [bookings, setBookings] = useState(INITIAL_BOOKINGS);
-  const [session, setSession] = useState(() => {
-    try {
-      const saved = JSON.parse(window.sessionStorage.getItem("gather-auth"));
-      return saved?.expiresAt > Date.now() ? saved : null;
-    } catch {
-      return null;
-    }
-  });
+  const [session, setSession] = useState(readAuthSession);
   const currentUser = session?.user ?? null;
   const [toast, setToast] = useState(null);
 
@@ -30,35 +23,17 @@ export function GatherProvider({ children }) {
   const dismissToast = useCallback(() => setToast(null), []);
 
   useEffect(() => {
-    if (!session) {
-      window.sessionStorage.removeItem("gather-auth");
-      return;
-    }
-    window.sessionStorage.setItem("gather-auth", JSON.stringify(session));
+    storeAuthSession(session);
+    if (!session) return;
     const timer = window.setTimeout(() => setSession(null), Math.max(0, session.expiresAt - Date.now()));
     return () => window.clearTimeout(timer);
   }, [session]);
 
-  const authenticate = useCallback(async (action, { email, password, name, city }) => {
-    const account = await apiRequest(`/api/auth/${action}`, {
-      method: "POST",
-      body: JSON.stringify({ email, password }),
-    });
-    const payload = account.access_token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-    const expiresAt = JSON.parse(window.atob(payload)).exp * 1000;
-    const user = {
-      id: account.email,
-      email: account.email,
-      role: account.role === "admin" ? "admin" : "customer",
-      name: name?.trim() || account.email.split("@")[0],
-      city: city?.trim() || "",
-      memberSince: "",
-      bio: "",
-      newsletter: false,
-    };
-    setSession({ user, accessToken: account.access_token, expiresAt });
+  const authenticate = useCallback(async (action, credentials) => {
+    const nextSession = await requestAuthSession(action, credentials);
+    setSession(nextSession);
     showToast(action === "register" ? "Account created." : "Signed in.");
-    return user;
+    return nextSession.user;
   }, [showToast]);
 
   const login = useCallback(credentials => authenticate("login", credentials), [authenticate]);
