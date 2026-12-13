@@ -30,6 +30,21 @@ export default function HomePage() {
     [upcomingEvents],
   );
 
+  const featuredList = useMemo(
+    () => upcomingEvents.filter((ev) => ev.featured).slice(0, 3),
+    [upcomingEvents],
+  );
+
+  const popularEvents = useMemo(
+    () => upcomingEvents.filter((ev) => ev.popular).slice(0, 3),
+    [upcomingEvents],
+  );
+
+  const recentlyAddedEvents = useMemo(
+    () => upcomingEvents.filter((ev) => ev.recentlyAdded).slice(0, 3),
+    [upcomingEvents],
+  );
+
   const cities = useMemo(
     () => [...new Set(upcomingEvents.map((e) => e.venue))].sort(),
     [upcomingEvents],
@@ -45,19 +60,21 @@ export default function HomePage() {
 
   return (
     <div>
+      {/* Hero Section */}
       <section className="border-b border-[#E8E5DF] bg-[#FAF9F6]">
         <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-12 lg:gap-12 lg:px-8 lg:py-20">
           <div className="lg:col-span-6">
             <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#A65D43]">
-              Events by city and date
+              Curated live gatherings
             </p>
             <h1 className="mt-3 text-3xl font-medium tracking-tight text-[#191919] sm:text-4xl lg:text-[42px] lg:leading-[1.15]">
-              What's on?
+              Good things happen when we get together.
             </h1>
             <p className="mt-4 max-w-lg text-base leading-relaxed text-[#77736E]">
-              Browse concerts, workshops, talks and more. Filter by event or venue.
+              Find experiences, meet people and make plans worth remembering.
             </p>
 
+            {/* Search & Location Bar */}
             <form
               onSubmit={handleHeroSearch}
               className="mt-7 flex flex-col gap-2 rounded-md border border-[#E8E5DF] bg-white p-2 sm:flex-row sm:items-center"
@@ -69,7 +86,7 @@ export default function HomePage() {
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search events"
+                  placeholder="Search concerts, workshops, talks..."
                   className="w-full bg-transparent text-sm text-[#191919] placeholder:text-[#9B968F] focus:outline-none"
                 />
               </label>
@@ -97,17 +114,18 @@ export default function HomePage() {
                 type="submit"
                 className="rounded-md bg-[#A65D43] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#8E4D36]"
               >
-                Search
+                Explore Events
               </button>
             </form>
 
             <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[#77736E]">
-              {currentUser
-                ? <span>{upcomingEvents.length} upcoming events</span>
-                : <Link to="/login?redirect=%2Fexplore" className="underline">Sign in to view upcoming events</Link>}
+              <span>{upcomingEvents.length} upcoming gatherings</span>
+              <span>·</span>
+              <span>Transparent pricing &amp; instant passes</span>
             </div>
           </div>
 
+          {/* Featured Event Highlight */}
           {featuredPrimary && (
             <div className="lg:col-span-6">
               <Link
@@ -121,7 +139,7 @@ export default function HomePage() {
                     className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]"
                   />
                   <span className="absolute top-3 left-3 rounded border border-[#E8E5DF] bg-[#FAF9F6]/95 px-2.5 py-1 text-[11px] font-medium text-[#191919]">
-                    Featured
+                    Featured Event
                   </span>
                 </div>
                 <div className="p-5 sm:p-6">
@@ -157,6 +175,7 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* Event Categories */}
       <section className="border-b border-[#E8E5DF] bg-white">
         <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -180,6 +199,7 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* Upcoming Events */}
       <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="flex items-end justify-between gap-4">
           <div>
@@ -187,7 +207,7 @@ export default function HomePage() {
               Upcoming events
             </h2>
             <p className="mt-1 text-sm text-[#77736E]">
-              Sorted by date.
+              Reserve your spot for concerts, studios, and talks happening soon.
             </p>
           </div>
           <Link
@@ -200,12 +220,81 @@ export default function HomePage() {
         </div>
 
         <div className="mt-7 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {upcomingEvents
-            .filter((event) => event.id !== featuredPrimary?.id)
-            .slice(0, 6)
-            .map((event) => (
+          {upcomingEvents.slice(0, 6).map((event) => (
+            <EventCard key={event.id} event={event} />
+          ))}
+        </div>
+      </section>
+
+      {/* Featured & Popular Events */}
+      <section className="border-t border-[#E8E5DF] bg-white">
+        <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8">
+          <div className="flex items-end justify-between gap-4">
+            <div>
+              <h2 className="text-2xl font-medium tracking-tight text-[#191919]">
+                Popular &amp; featured
+              </h2>
+              <p className="mt-1 text-sm text-[#77736E]">
+                Gatherings filling up quickly across our partner venues.
+              </p>
+            </div>
+            <Link
+              to="/explore"
+              className="text-sm font-medium text-[#77736E] hover:text-[#191919]"
+            >
+              Explore catalog →
+            </Link>
+          </div>
+
+          <div className="mt-7 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {(popularEvents.length ? popularEvents : featuredList).map((event) => (
               <EventCard key={event.id} event={event} />
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Recently Added Events */}
+      <section className="border-t border-[#E8E5DF] bg-[#FAF9F6]">
+        <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8">
+          <div className="flex items-end justify-between gap-4">
+            <div>
+              <h2 className="text-2xl font-medium tracking-tight text-[#191919]">
+                Recently added
+              </h2>
+              <p className="mt-1 text-sm text-[#77736E]">
+                Freshly announced schedules and newly opened seat releases.
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-7 grid grid-cols-1 gap-6 md:grid-cols-3">
+            {recentlyAddedEvents.map((event) => (
+              <Link
+                key={event.id}
+                to={`/events/${event.id}`}
+                className="group flex items-start gap-4 rounded-md border border-[#E8E5DF] bg-white p-4 transition-colors hover:border-[#CFCAC0]"
+              >
+                <div className="h-20 w-24 shrink-0 overflow-hidden rounded bg-[#F3F0EA]">
+                  <img
+                    src={event.imageUrl}
+                    alt={event.name}
+                    loading="lazy"
+                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] font-medium text-[#A65D43]">{event.category}</p>
+                  <h3 className="mt-1 line-clamp-2 text-sm font-medium text-[#191919] group-hover:text-[#A65D43]">
+                    {event.name}
+                  </h3>
+                  <p className="mt-1.5 text-xs text-[#77736E]">
+                    {formatEventDate(event.eventDatetime)} · {formatCurrency(event.ticketPrice)}
+                  </p>
+                </div>
+              </Link>
+            ))}
+          </div>
         </div>
       </section>
     </div>

@@ -176,7 +176,6 @@ export default function VenueBookingPage() {
     const params = new URLSearchParams({
       qty: String(ticketCount),
       section: selectedSection.name,
-      unitPrice: String(selectedSection.price),
       seats: selectedSeats.join(","),
     });
     navigate(`/book/${event.id}?${params.toString()}`);
@@ -184,6 +183,7 @@ export default function VenueBookingPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      <p className="mb-3 text-sm text-[#77736E]">Illustrative seat map. Reservations are general admission.</p>
       {/* Sub-header Bar */}
       <div className="mb-5 flex flex-col justify-between gap-3 border-b border-[#E8E5DF] pb-4 sm:flex-row sm:items-center">
         <div className="flex items-center gap-3">

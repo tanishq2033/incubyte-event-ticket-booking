@@ -140,13 +140,14 @@ const ROW_LETTERS = ["A", "B", "C", "D"];
  */
 export function buildVenueSections(event) {
   if (!event) return [];
-  const base = Math.max(15, Number(event.ticketPrice) || 35);
+  const base = event.ticketPrice;
   const totalAvailable = Math.max(0, Number(event.availableSeats) || 0);
-  const ratio = event.totalSeats > 0 ? totalAvailable / event.totalSeats : 0;
+  const templateCapacity = VENUE_SECTION_TEMPLATES.reduce((sum, section) => sum + section.rowCount * section.cols, 0);
+  const ratio = totalAvailable / templateCapacity;
 
   return VENUE_SECTION_TEMPLATES.map((tpl, idx) => {
     const capacity = tpl.rowCount * tpl.cols;
-    const price = Math.round((base * tpl.multiplier) / 5) * 5 || Math.round(base * tpl.multiplier);
+    const price = base;
 
     let sectionAvailable = 0;
     if (totalAvailable === 0) {
@@ -158,7 +159,7 @@ export function buildVenueSections(event) {
       const wave = ((idx * 3 + 2) % 5) * 0.08;
       sectionAvailable = Math.max(
         idx === 0 || idx === 10 ? 2 : 0,
-        Math.min(capacity, Math.round(capacity * Math.min(0.85, ratio + wave))),
+        Math.min(capacity, Math.round(capacity * Math.min(0.85, Math.max(0.3, ratio + wave)))),
       );
       if (idx === 4 && totalAvailable < 20) sectionAvailable = 0; // Show realistic sold-out section on map
     }

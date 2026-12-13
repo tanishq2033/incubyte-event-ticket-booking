@@ -11,7 +11,8 @@ export default function Footer() {
               gather<span className="text-[#A65D43]">.</span>
             </Link>
             <p className="mt-3 max-w-sm text-sm leading-relaxed text-[#77736E]">
-              Browse local events and book tickets in one place.
+              An editorial event discovery platform built for concerts, workshops, conversations,
+              and local cultural gatherings worth showing up for.
             </p>
           </div>
 
@@ -65,7 +66,8 @@ export default function Footer() {
         </div>
 
         <div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-[#E8E5DF] pt-6 text-xs text-[#77736E] sm:flex-row sm:items-center">
-          <p>© {new Date().getFullYear()} gather.</p>
+          <p>© {new Date().getFullYear()} gather. Curated live experiences.</p>
+          <p>Warm editorial design · Accessible ticketing</p>
         </div>
       </div>
     </footer>

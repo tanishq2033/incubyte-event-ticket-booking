@@ -8,6 +8,7 @@ import { build } from "vite";
 import react from "@vitejs/plugin-react";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
+import { INITIAL_BOOKINGS, INITIAL_EVENTS } from "./data/mockData.js";
 
 let App, tmpDir;
 
@@ -45,20 +46,60 @@ after(() => {
   if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
+function mockBookingApi(t) {
+  const resources = INITIAL_EVENTS.map(event => ({
+    id: event.id, event_code: event.eventCode, name: event.name, venue: event.venue,
+    date_time: event.eventDatetime, category: event.category,
+    ticket_price: event.ticketPrice, seats_available: event.availableSeats,
+  }));
+  const bookingRow = ({ id, eventId, tickets, totalPrice, status, bookingDatetime }) => {
+    const event = resources.find(resource => resource.id === eventId);
+    return { id, event_id: eventId, tickets, total_price: totalPrice, status,
+      created_at: bookingDatetime, event_code: event.event_code,
+      event_name: event.name, venue: event.venue, starts_at: event.date_time };
+  };
+  const bookings = INITIAL_BOOKINGS.map(bookingRow);
+  const fetch = globalThis.fetch;
+  globalThis.fetch = async (url, options = {}) => {
+    const { pathname, searchParams } = new URL(url);
+    if (pathname === "/api/events") return Response.json(resources);
+    if (pathname === "/api/events/search") {
+      return Response.json(resources.filter(event => event.category === searchParams.get("category")));
+    }
+    if (pathname === "/api/bookings/me") return Response.json(bookings);
+    const book = pathname.match(/^\/api\/events\/(.+)\/book$/);
+    if (book) {
+      const event = resources.find(row => row.id === book[1]);
+      const { tickets } = JSON.parse(options.body);
+      event.seats_available -= tickets;
+      const booking = bookingRow({ id: "BKG-NEW", eventId: event.id, tickets,
+        totalPrice: event.ticket_price * tickets, status: "confirmed", bookingDatetime: new Date().toISOString() });
+      bookings.push(booking);
+      return Response.json(booking);
+    }
+    const cancel = pathname.match(/^\/api\/bookings\/(.+)\/cancel$/);
+    if (cancel) {
+      const booking = bookings.find(row => row.id === cancel[1]);
+      booking.status = "cancelled";
+      return Response.json(booking);
+    }
+    return Response.json({ detail: "Unexpected request" }, { status: 404 });
+  };
+  t.after(() => { globalThis.fetch = fetch; });
+}
+
 async function mountApp(t, initialUrl = "/", role = "customer") {
   const dom = new JSDOM("<div id='root'></div>", {
     url: `http://localhost:5173${initialUrl}`,
   });
   const { window } = dom;
   window.scrollTo = () => {};
+  mockBookingApi(t);
   window.sessionStorage.setItem("gather-auth", JSON.stringify({
+    accessToken: "test-token",
     expiresAt: Date.now() + 60_000,
-    user: {
-      id: role === "admin" ? "usr-admin-1" : "usr-customer-1",
-      name: role === "admin" ? "Julian Mercer" : "Maya Lin",
-      email: role === "admin" ? "admin@example.test" : "maya@example.test",
-      role,
-    },
+    user: { id: role === "admin" ? "usr-admin-1" : "usr-customer-1", name: "Test User",
+      email: "viewer@example.test", role },
   }));
   Object.assign(globalThis, {
     window,
@@ -77,6 +118,9 @@ async function mountApp(t, initialUrl = "/", role = "customer") {
 
   await act(async () => {
     root.render(createElement(App));
+  });
+  await act(async () => {
+    if (initialUrl.includes("category=")) await new Promise(resolve => setTimeout(resolve, 220));
   });
   return dom;
 }
@@ -113,7 +157,7 @@ test("disables booking on sold-out and past events", async (t) => {
   assert.equal(startedBtn.disabled, true);
 });
 
-test("completes booking flow from Event Details to Confirmation", async (t) => {
+test("completes quick reserve flow from Event Details to Confirmation", async (t) => {
   await mountApp(t, "/events/evt-101");
   assert.ok(document.body.textContent.includes("Candlelight Quartet at The Conservatory"));
 
@@ -122,7 +166,7 @@ test("completes booking flow from Event Details to Confirmation", async (t) => {
     plusBtn.click();
   });
 
-  const reserveBtn = findButton("Reserve Tickets");
+  const reserveBtn = findButton("Quick Reserve");
   await act(async () => {
     reserveBtn.click();
   });
@@ -135,6 +179,48 @@ test("completes booking flow from Event Details to Confirmation", async (t) => {
 
   assert.ok(document.body.textContent.includes("Booking confirmed"));
   assert.ok(document.body.textContent.includes("2 seats"));
+});
+
+test("interactive venue map flow: ticket count modal, section selection, seat picker, and checkout", async (t) => {
+  await mountApp(t, "/events/evt-101/seats");
+  assert.ok(document.body.textContent.includes("Before you go!"));
+  assert.ok(document.body.textContent.includes("Select number of tickets"));
+
+  const twoBtn = [...document.querySelectorAll("button")].find(
+    (b) => b.textContent.trim() === "2",
+  );
+  await act(async () => {
+    twoBtn.click();
+  });
+  await act(async () => {
+    findButton("Proceed").click();
+  });
+
+  assert.ok(document.body.textContent.includes("Choose your section"));
+  assert.ok(document.querySelector('svg[aria-label="Interactive venue seating map"]'));
+
+  const goldSectionBtn = findButton("Gold");
+  assert.ok(goldSectionBtn);
+  await act(async () => {
+    goldSectionBtn.click();
+  });
+
+  assert.ok(document.body.textContent.includes("Stage this way"));
+  assert.ok(document.body.textContent.includes("2 / 2 chosen"));
+
+  await act(async () => {
+    findButton("Continue to Booking Review").click();
+  });
+
+  assert.ok(document.body.textContent.includes("Review & confirm your tickets"));
+  assert.ok(document.body.textContent.includes("Gold"));
+
+  await act(async () => {
+    findButton("Confirm Reservation").click();
+  });
+
+  assert.ok(document.body.textContent.includes("Booking confirmed"));
+  assert.ok(document.body.textContent.includes("General Admission"));
 });
 
 test("My Tickets shows tabs, ticket details modal, and cancellation confirmation", async (t) => {
