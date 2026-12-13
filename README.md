@@ -103,13 +103,17 @@ Create events with the following JSON. Updates accept a subset of these fields.
 
 Event responses also include the older names `starts_at` and `available_seats`. When writing, send only one name for each field. Book with `{"tickets": 2}` and add inventory with `{"seats": 5}`. Both counts must be positive JSON integers.
 
+Sign in to view the event catalog and use search. New databases start with no events. Sign in as the configured admin, open **Admin**, and publish an upcoming event before trying the customer booking flow. Open a private window to register a separate customer account.
+
 Search query parameters: `name`, `venue`, `category`, `start_date`, `end_date`, `min_price`, and `max_price`. Date values accept ISO-8601 dates or date-times.
 
 ## Screenshots
 
-The responsive event dashboard is shown below; the full-size image is available at [`docs/screenshots/events-dashboard.png`](docs/screenshots/events-dashboard.png).
+| Event catalog | Booking confirmation | Admin inventory |
+|---|---|---|
+| [Catalog screenshot](docs/screenshots/event-catalog.png) | [Booking screenshot](docs/screenshots/booking-confirmation.png) | [Admin screenshot](docs/screenshots/admin-inventory.png) |
 
-![Gather event dashboard on a mobile viewport](docs/screenshots/events-dashboard.png)
+![Event search and filters](docs/screenshots/event-catalog.png)
 
 ## Test and build results
 
@@ -130,7 +134,7 @@ npm test
 
 The initial backend test commit preceded the implementation, but its first run failed during test collection because `app` did not exist. That import failure was not a meaningful behavioral red result, so the initial history does not prove a separate Red–Green cycle for every requirement.
 
-The current suite has **23 backend tests** and **6 frontend tests**. Backend tests use temporary SQLite files on disk. They cover simultaneous attempts to buy the final seat, reopening the database, authorization and inventory consistency. React unit tests use jsdom and stub HTTP responses. Four separate Playwright tests ran in Chrome against the live FastAPI server and a temporary SQLite file. They cover registration, sign-in, search, booking, cancellation, admin event management, switching categories and preserving seat inventory during edits.
+The [test report](docs/test-report.md) records 25 backend tests, 10 frontend tests and 5 live browser tests. Backend and browser integration tests use temporary SQLite files on disk. Component tests stub HTTP responses.
 
 After installing the backend requirements and running `npm ci` in the frontend, run the browser suite from `frontend/`.
 
@@ -141,7 +145,7 @@ npm run test:e2e
 
 To use an installed Google Chrome, run `E2E_BROWSER_CHANNEL=chrome npm run test:e2e`. The suite starts Vite and FastAPI on loopback ports 15173 and 18080. It uses `python3` by default. If your backend dependencies are in a virtual environment, activate it first or set `E2E_PYTHON` to its Python executable.
 
-The production build and frontend tests passed locally, with tests run in both Asia/Kolkata and America/Los_Angeles. The earlier clean-clone verification applies to the original bundle only.
+Bookings reserve a quantity of general-admission tickets. The seat map is illustrative. Checkout does not collect payment or send mail.
 
 ## TDD Git history
 
@@ -151,9 +155,9 @@ This repository was initialized in the assessment workspace on 2026-12-13. The i
 
 I used **Copilot SDK in VS Code** as an AI coding assistant. It helped structure the FastAPI/SQLite backend and React/Vite SPA, draft API tests before implementation, implement authentication and booking workflows, refine responsive styling, and interpret test/build failures. The tests provided a concrete feedback loop; issues found during testing (including deleting an event with a booking and SQLite worker-thread affinity) were covered by failing tests and fixed.
 
-OpenAI Codex assisted with subsequent regression tests, API contract and validation fixes, signing key configuration, React workflows, refactoring and verification.
+I used **OpenAI Codex** to compare the app with the rubric, write regressions, investigate dependency advisories and connect the redesigned React pages to the real API. The most useful feedback came from running Chrome against SQLite. When the redesign showed only demo events, an event created by the API was missing in the browser, even though the component tests passed. The end-to-end test exposed the disconnect and verified the fix through booking, page reload and cancellation.
 
-No Gemini tool or session was used for this assessment. The user-provided assessment request is preserved in `prompts/assessment-request.md`. The VS Code session interface available during this work did not provide an export of the complete raw assistant/user transcript to this workspace, so no synthetic or edited transcript is presented as an exact chat log. Export the actual session using VS Code's **Chat: Export Session...** command if a complete transcript is required.
+Original session records are under `prompts/`. The [Copilot SDK log](prompts/github-copilot-sdk-events.jsonl) retains the original record sequence and JSONL format, with local home paths and email addresses redacted. The [Codex session link](prompts/codex-session.md) points to the original shared conversation.
 
 ## Security notes
 
