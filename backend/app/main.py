@@ -2,10 +2,13 @@ import os
 import secrets
 import sqlite3
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Optional
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 
 from .database import connect, initialize_database
@@ -44,6 +47,10 @@ def create_app(
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @app.get("/health", include_in_schema=False)
+    def health():
+        return {"status": "ok"}
 
     def get_connection():
         connection = connect(db_path)
@@ -312,6 +319,37 @@ def create_app(
             connection.rollback()
             raise
         return _get_booking(connection, booking_id)
+
+    static_dir = os.getenv("STATIC_DIR")
+    if static_dir:
+        static_root = Path(static_dir).resolve()
+        index_file = static_root / "index.html"
+        assets_dir = static_root / "assets"
+        if not index_file.is_file():
+            raise RuntimeError(f"STATIC_DIR must contain index.html: {static_root}")
+        if assets_dir.is_dir():
+            app.mount(
+                "/assets",
+                StaticFiles(directory=assets_dir),
+                name="frontend-assets",
+            )
+
+        @app.get("/", include_in_schema=False)
+        def frontend_index():
+            return FileResponse(index_file)
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        def frontend_routes(full_path: str):
+            if full_path == "health" or full_path.startswith("api/"):
+                raise HTTPException(status_code=404, detail="Not found")
+            requested_file = (static_root / full_path).resolve()
+            try:
+                requested_file.relative_to(static_root)
+            except ValueError as error:
+                raise HTTPException(status_code=404, detail="Not found") from error
+            if requested_file.is_file():
+                return FileResponse(requested_file)
+            return FileResponse(index_file)
 
     return app
 

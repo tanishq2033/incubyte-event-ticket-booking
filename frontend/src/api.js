@@ -1,4 +1,6 @@
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+const viteEnv = import.meta.env ?? {};
+const API_URL =
+  viteEnv.VITE_API_URL ?? (viteEnv.DEV ? "http://localhost:8000" : "");
 
 export async function apiRequest(path, { token, ...options } = {}) {
   const response = await fetch(`${API_URL}${path}`, {

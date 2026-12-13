@@ -69,6 +69,8 @@ npm run build
 
 The static output is written to `frontend/dist/`. Install `backend/requirements-runtime.txt` for the deployed API. The full `backend/requirements.txt` includes the test tools for local development and CI. Run the API with production environment variables and serve the frontend from a static host configured to route SPA requests to `index.html`.
 
+For the free Render demo deployment and its SQLite persistence limitations, see [Online demo deployment](docs/deployment.md).
+
 ## API overview
 
 All event and booking endpoints require `Authorization: Bearer <access_token>`. Event reads and bookings are available to authenticated users; event creation, modification, deletion, and seat additions require the admin role.
