@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatDateTimeLocal } from "./dateTime.js";
 import { toEventPayload } from "./eventPayload.js";
 import { formatDate, isStarted, money } from "./format.js";
@@ -25,6 +25,8 @@ function App() {
   const [screen, setScreen] = useState("events");
   const [authMode, setAuthMode] = useState("login");
   const [events, setEvents] = useState([]);
+  const [allEvents, setAllEvents] = useState([]);
+  const eventRequestId = useRef(0);
   const [bookings, setBookings] = useState([]);
   const [filters, setFilters] = useState({
     name: "",
@@ -38,6 +40,7 @@ function App() {
   const [quantities, setQuantities] = useState({});
   const [eventDraft, setEventDraft] = useState(EMPTY_EVENT);
   const [editingId, setEditingId] = useState(null);
+  const [originalDraft, setOriginalDraft] = useState(null);
   const [seatAdds, setSeatAdds] = useState({});
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -63,7 +66,9 @@ function App() {
   const signOut = useCallback(() => {
     localStorage.removeItem("gather-session");
     setSession(null);
+    eventRequestId.current += 1;
     setEvents([]);
+    setAllEvents([]);
     setBookings([]);
     setScreen("events");
     setAuthMode("login");
@@ -84,18 +89,21 @@ function App() {
 
   const loadEvents = useCallback(async () => {
     if (!session?.access_token) return;
+    const requestId = ++eventRequestId.current;
     const params = new URLSearchParams(
       Object.entries(filters).filter(([, value]) => value !== ""),
     );
     const hasFilters = params.size > 0;
     try {
-      const result = await request(
-        hasFilters ? `/api/events/search?${params}` : "/api/events",
-        { token: session.access_token },
-      );
-      setEvents(result);
+      const options = { token: session.access_token };
+      const upcoming = request("/api/events", options);
+      const filtered = hasFilters ? request(`/api/events/search?${params}`, options) : upcoming;
+      const [all, matching] = await Promise.all([upcoming, filtered]);
+      if (requestId !== eventRequestId.current) return;
+      setAllEvents(all);
+      setEvents(matching);
     } catch (error) {
-      notify(error.message);
+      if (requestId === eventRequestId.current) notify(error.message);
     }
   }, [filters, notify, request, session?.access_token]);
 
@@ -117,8 +125,8 @@ function App() {
   }, [loadBookings, screen]);
 
   const categories = useMemo(
-    () => [...new Set(events.map((event) => event.category))].sort(),
-    [events],
+    () => [...new Set(allEvents.map((event) => event.category))].sort(),
+    [allEvents],
   );
 
   function saveSession(value) {
@@ -185,18 +193,27 @@ function App() {
   function startEdit(event) {
     setScreen("admin");
     setEditingId(event.id);
-    setEventDraft({
-      ...event,
-      date_time: formatDateTimeLocal(event.date_time),
-    });
+    const draft = { ...event, date_time: formatDateTimeLocal(event.date_time) };
+    setEventDraft(draft);
+    setOriginalDraft(draft);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function saveEvent(event) {
     event.preventDefault();
     setBusy(true);
-    const payload = toEventPayload(eventDraft);
     try {
+      let payload = toEventPayload(eventDraft);
+      if (editingId) {
+        const original = toEventPayload(originalDraft);
+        payload = Object.fromEntries(
+          Object.entries(payload).filter(([field, value]) => value !== original[field]),
+        );
+        if (Object.keys(payload).length === 0) {
+          notify("No changes to save.");
+          return;
+        }
+      }
       await request(editingId ? `/api/events/${editingId}` : "/api/events", {
         method: editingId ? "PUT" : "POST",
         token: session.access_token,
@@ -378,7 +395,7 @@ function App() {
 
         {screen === "admin" && admin && <section className="content-page admin-page">
           <div className="eyebrow"><span className="eyebrow-line" /> THE BACKSTAGE</div>
-          <div className="section-heading page-heading"><h2>{editingId ? "Edit the " : "Put it "}<em>{editingId ? "details." : "word out."}</em></h2><p>ADMIN STUDIO · {events.length} UPCOMING</p></div>
+          <div className="section-heading page-heading"><h2>{editingId ? "Edit the " : "Put it "}<em>{editingId ? "details." : "word out."}</em></h2><p>ADMIN STUDIO · {allEvents.length} UPCOMING</p></div>
           <form className="event-form" onSubmit={saveEvent}>
             <label>Event name<input required value={eventDraft.name} onChange={(e) => setEventDraft({ ...eventDraft, name: e.target.value })} placeholder="A night to remember" /></label>
             <label>Event code<input required value={eventDraft.event_code} onChange={(e) => setEventDraft({ ...eventDraft, event_code: e.target.value })} placeholder="EVT-001" /></label>
@@ -389,7 +406,7 @@ function App() {
             <label>Available seats<input required type="number" min="0" step="1" value={eventDraft.seats_available} onChange={(e) => setEventDraft({ ...eventDraft, seats_available: e.target.value })} placeholder="120" /></label>
             <div className="event-form-actions"><button className="button button-primary" disabled={busy}>{editingId ? "Save changes" : "Publish event"} <span>↗</span></button>{editingId && <button type="button" className="button button-outline" onClick={() => { setEditingId(null); setEventDraft(EMPTY_EVENT); }}>Discard</button>}</div>
           </form>
-          <div className="admin-event-list"><h3>Upcoming events <span>{events.length}</span></h3>{events.map((event) => <div key={event.id} className="admin-event-row"><div><strong>{event.name}</strong><span>{event.event_code} · {event.seats_available} seats</span></div><div><button onClick={() => startEdit(event)}>Edit</button><button onClick={() => deleteEvent(event.id)}>Delete</button></div></div>)}</div>
+          <div className="admin-event-list"><h3>Upcoming events <span>{allEvents.length}</span></h3>{allEvents.map((event) => <div key={event.id} className="admin-event-row"><div><strong>{event.name}</strong><span>{event.event_code} · {event.seats_available} seats</span></div><div><button onClick={() => startEdit(event)}>Edit</button><button onClick={() => deleteEvent(event.id)}>Delete</button></div></div>)}</div>
         </section>}
       </main>
       <footer className="site-footer"><span className="brand"><span className="brand-mark">g</span> gather<span className="brand-dot">.</span></span><span>GOOD PLANS. GREAT PEOPLE. ✳</span><span>MADE FOR SHOWING UP.</span></footer>
