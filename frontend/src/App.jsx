@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatDateTimeLocal } from "./dateTime.js";
-import { toEventPayload } from "./eventPayload.js";
+import { toEventPayload, toEventUpdate } from "./eventPayload.js";
 import { formatDate, isStarted, money } from "./format.js";
 import { apiRequest } from "./api.js";
 
@@ -39,8 +39,7 @@ function App() {
   });
   const [quantities, setQuantities] = useState({});
   const [eventDraft, setEventDraft] = useState(EMPTY_EVENT);
-  const [editingId, setEditingId] = useState(null);
-  const [originalDraft, setOriginalDraft] = useState(null);
+  const [editing, setEditing] = useState(null);
   const [seatAdds, setSeatAdds] = useState({});
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -72,7 +71,7 @@ function App() {
     setBookings([]);
     setScreen("events");
     setAuthMode("login");
-    setEditingId(null);
+    setEditing(null);
     setEventDraft(EMPTY_EVENT);
   }, []);
 
@@ -192,10 +191,9 @@ function App() {
 
   function startEdit(event) {
     setScreen("admin");
-    setEditingId(event.id);
     const draft = { ...event, date_time: formatDateTimeLocal(event.date_time) };
     setEventDraft(draft);
-    setOriginalDraft(draft);
+    setEditing({ id: event.id, originalDraft: draft });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -203,25 +201,21 @@ function App() {
     event.preventDefault();
     setBusy(true);
     try {
-      let payload = toEventPayload(eventDraft);
-      if (editingId) {
-        const original = toEventPayload(originalDraft);
-        payload = Object.fromEntries(
-          Object.entries(payload).filter(([field, value]) => value !== original[field]),
-        );
-        if (Object.keys(payload).length === 0) {
-          notify("No changes to save.");
-          return;
-        }
+      const payload = editing
+        ? toEventUpdate(eventDraft, editing.originalDraft)
+        : toEventPayload(eventDraft);
+      if (editing && Object.keys(payload).length === 0) {
+        notify("No changes to save.");
+        return;
       }
-      await request(editingId ? `/api/events/${editingId}` : "/api/events", {
-        method: editingId ? "PUT" : "POST",
+      await request(editing ? `/api/events/${editing.id}` : "/api/events", {
+        method: editing ? "PUT" : "POST",
         token: session.access_token,
         body: JSON.stringify(payload),
       });
       setEventDraft(EMPTY_EVENT);
-      setEditingId(null);
-      notify(editingId ? "Event updated." : "Event is live.");
+      setEditing(null);
+      notify(editing ? "Event updated." : "Event is live.");
       await loadEvents();
     } catch (error) {
       notify(error.message);
@@ -395,7 +389,7 @@ function App() {
 
         {screen === "admin" && admin && <section className="content-page admin-page">
           <div className="eyebrow"><span className="eyebrow-line" /> THE BACKSTAGE</div>
-          <div className="section-heading page-heading"><h2>{editingId ? "Edit the " : "Put it "}<em>{editingId ? "details." : "word out."}</em></h2><p>ADMIN STUDIO · {allEvents.length} UPCOMING</p></div>
+          <div className="section-heading page-heading"><h2>{editing ? "Edit the " : "Put it "}<em>{editing ? "details." : "word out."}</em></h2><p>ADMIN STUDIO · {allEvents.length} UPCOMING</p></div>
           <form className="event-form" onSubmit={saveEvent}>
             <label>Event name<input required value={eventDraft.name} onChange={(e) => setEventDraft({ ...eventDraft, name: e.target.value })} placeholder="A night to remember" /></label>
             <label>Event code<input required value={eventDraft.event_code} onChange={(e) => setEventDraft({ ...eventDraft, event_code: e.target.value })} placeholder="EVT-001" /></label>
@@ -404,7 +398,7 @@ function App() {
             <label>Date & time<input required type="datetime-local" value={eventDraft.date_time} onChange={(e) => setEventDraft({ ...eventDraft, date_time: e.target.value })} /></label>
             <label>Price per ticket<input required type="number" min="0" step="0.01" value={eventDraft.ticket_price} onChange={(e) => setEventDraft({ ...eventDraft, ticket_price: e.target.value })} placeholder="0.00" /></label>
             <label>Available seats<input required type="number" min="0" step="1" value={eventDraft.seats_available} onChange={(e) => setEventDraft({ ...eventDraft, seats_available: e.target.value })} placeholder="120" /></label>
-            <div className="event-form-actions"><button className="button button-primary" disabled={busy}>{editingId ? "Save changes" : "Publish event"} <span>↗</span></button>{editingId && <button type="button" className="button button-outline" onClick={() => { setEditingId(null); setEventDraft(EMPTY_EVENT); }}>Discard</button>}</div>
+            <div className="event-form-actions"><button className="button button-primary" disabled={busy}>{editing ? "Save changes" : "Publish event"} <span>↗</span></button>{editing && <button type="button" className="button button-outline" onClick={() => { setEditing(null); setEventDraft(EMPTY_EVENT); }}>Discard</button>}</div>
           </form>
           <div className="admin-event-list"><h3>Upcoming events <span>{allEvents.length}</span></h3>{allEvents.map((event) => <div key={event.id} className="admin-event-row"><div><strong>{event.name}</strong><span>{event.event_code} · {event.seats_available} seats</span></div><div><button onClick={() => startEdit(event)}>Edit</button><button onClick={() => deleteEvent(event.id)}>Delete</button></div></div>)}</div>
         </section>}

@@ -17,3 +17,10 @@ export function toEventPayload(draft) {
     available_seats: Number(available_seats),
   };
 }
+
+export function toEventUpdate(draft, originalDraft) {
+  const original = toEventPayload(originalDraft);
+  return Object.fromEntries(
+    Object.entries(toEventPayload(draft)).filter(([field, value]) => value !== original[field]),
+  );
+}
