@@ -1,4 +1,5 @@
 import os
+import secrets
 import sqlite3
 from datetime import datetime, timezone
 from typing import Optional
@@ -27,7 +28,7 @@ def create_app(
     token_secret: Optional[str] = None,
 ) -> FastAPI:
     db_path = database_path or os.getenv("DATABASE_PATH", "data/events.sqlite3")
-    secret = token_secret or os.getenv("TOKEN_SECRET", "development-only-change-me")
+    secret = token_secret or os.getenv("TOKEN_SECRET") or secrets.token_urlsafe(32)
     initialize_database(db_path)
     _seed_admin(db_path, admin_email or os.getenv("ADMIN_EMAIL"), admin_password or os.getenv("ADMIN_PASSWORD"))
 
