@@ -30,7 +30,9 @@ class Credentials(BaseModel):
         return email
 
 
-class EventInput(BaseModel):
+class EventFields(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, strict=True)
+
     @model_validator(mode="before")
     @classmethod
     def accept_legacy_names(cls, data):
@@ -41,6 +43,8 @@ class EventInput(BaseModel):
                     data[new] = data.pop(old)
         return data
 
+
+class EventInput(EventFields):
     event_code: str = Field(min_length=1, max_length=50)
     name: str = Field(min_length=1, max_length=160)
     venue: str = Field(min_length=1, max_length=160)
@@ -55,28 +59,27 @@ class EventInput(BaseModel):
         return _parse_datetime(value).isoformat()
 
 
-class EventUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class EventUpdate(EventFields):
     event_code: Optional[str] = Field(default=None, min_length=1, max_length=50)
     name: Optional[str] = Field(default=None, min_length=1, max_length=160)
     venue: Optional[str] = Field(default=None, min_length=1, max_length=160)
     category: Optional[str] = Field(default=None, min_length=1, max_length=80)
-    starts_at: Optional[str] = None
+    date_time: Optional[str] = None
     ticket_price: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
-    available_seats: Optional[int] = Field(default=None, ge=0)
+    seats_available: Optional[int] = Field(default=None, ge=0)
 
-    @field_validator("starts_at")
+    @field_validator("date_time")
     @classmethod
     def validate_starts_at(cls, value: Optional[str]) -> Optional[str]:
         return _parse_datetime(value).isoformat() if value is not None else None
 
 
 class BookingInput(BaseModel):
-    tickets: int = Field(ge=1)
+    tickets: int = Field(ge=1, strict=True)
 
 
 class SeatInput(BaseModel):
-    seats: int = Field(ge=1)
+    seats: int = Field(ge=1, strict=True)
 
 
 def create_app(
@@ -233,6 +236,10 @@ def create_app(
         connection: sqlite3.Connection = Depends(get_connection),
     ):
         changes = update.model_dump(exclude_unset=True)
+        if None in changes.values():
+            raise HTTPException(status_code=422, detail="Event fields cannot be null")
+        columns = {"date_time": "starts_at", "seats_available": "available_seats"}
+        changes = {columns.get(key, key): value for key, value in changes.items()}
         if not changes:
             raise HTTPException(status_code=422, detail="At least one field is required")
         if _get_event_row(connection, event_id) is None:
