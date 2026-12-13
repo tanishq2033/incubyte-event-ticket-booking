@@ -6,7 +6,7 @@ from typing import Optional
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .database import connect, initialize_database
 from .security import (
@@ -31,15 +31,25 @@ class Credentials(BaseModel):
 
 
 class EventInput(BaseModel):
+    @model_validator(mode="before")
+    @classmethod
+    def accept_legacy_names(cls, data):
+        if isinstance(data, dict):
+            data = data.copy()
+            for old, new in (("starts_at", "date_time"), ("available_seats", "seats_available")):
+                if old in data and new not in data:
+                    data[new] = data.pop(old)
+        return data
+
     event_code: str = Field(min_length=1, max_length=50)
     name: str = Field(min_length=1, max_length=160)
     venue: str = Field(min_length=1, max_length=160)
     category: str = Field(min_length=1, max_length=80)
-    starts_at: str = Field(validation_alias=AliasChoices("date_time", "starts_at"))
+    date_time: str
     ticket_price: float = Field(ge=0, allow_inf_nan=False)
-    available_seats: int = Field(ge=0, validation_alias=AliasChoices("seats_available", "available_seats"))
+    seats_available: int = Field(ge=0)
 
-    @field_validator("starts_at")
+    @field_validator("date_time")
     @classmethod
     def validate_starts_at(cls, value: str) -> str:
         return _parse_datetime(value).isoformat()
