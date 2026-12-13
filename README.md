@@ -130,7 +130,16 @@ npm test
 
 The initial backend test commit preceded the implementation, but its first run failed during test collection because `app` did not exist. That import failure was not a meaningful behavioral red result, so the initial history does not prove a separate Red–Green cycle for every requirement.
 
-The current suite has **23 backend tests** and **6 frontend tests**. Backend tests use temporary SQLite files on disk. They cover simultaneous attempts to buy the final seat, reopening the database, authorization and inventory consistency. React tests use jsdom and stub HTTP responses to check user actions. They do not run a live browser against the API.
+The current suite has **23 backend tests** and **6 frontend tests**. Backend tests use temporary SQLite files on disk. They cover simultaneous attempts to buy the final seat, reopening the database, authorization and inventory consistency. React unit tests use jsdom and stub HTTP responses. Four separate Playwright tests ran in Chrome against the live FastAPI server and a temporary SQLite file. They cover registration, sign-in, search, booking, cancellation, admin event management, switching categories and preserving seat inventory during edits.
+
+After installing the backend requirements and running `npm ci` in the frontend, run the browser suite from `frontend/`.
+
+```bash
+npm exec -- playwright install chromium
+npm run test:e2e
+```
+
+To use an installed Google Chrome, run `E2E_BROWSER_CHANNEL=chrome npm run test:e2e`. The suite starts Vite and FastAPI on loopback ports 15173 and 18080. It uses `python3` by default. If your backend dependencies are in a virtual environment, activate it first or set `E2E_PYTHON` to its Python executable.
 
 The production build and frontend tests passed locally, with tests run in both Asia/Kolkata and America/Los_Angeles. The earlier clean-clone verification applies to the original bundle only.
 
