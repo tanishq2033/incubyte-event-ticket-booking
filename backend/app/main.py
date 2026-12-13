@@ -1,85 +1,23 @@
 import os
-import re
 import sqlite3
 from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
 
 from .database import connect, initialize_database
+from .schemas import (
+    EVENT_COLUMNS, BookingInput, Credentials, EventInput, EventUpdate, SeatInput,
+    _parse_datetime,
+)
 from .security import (
     create_access_token,
     hash_password,
     read_access_token,
     verify_password,
 )
-
-
-class Credentials(BaseModel):
-    email: str
-    password: str = Field(min_length=8)
-
-    @field_validator("email")
-    @classmethod
-    def normalize_email(cls, value: str) -> str:
-        email = value.strip().lower()
-        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
-            raise ValueError("A valid email address is required")
-        return email
-
-
-class EventFields(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, strict=True)
-
-    @model_validator(mode="before")
-    @classmethod
-    def accept_legacy_names(cls, data):
-        if isinstance(data, dict):
-            data = data.copy()
-            for old, new in (("starts_at", "date_time"), ("available_seats", "seats_available")):
-                if old in data and new not in data:
-                    data[new] = data.pop(old)
-        return data
-
-
-class EventInput(EventFields):
-    event_code: str = Field(min_length=1, max_length=50)
-    name: str = Field(min_length=1, max_length=160)
-    venue: str = Field(min_length=1, max_length=160)
-    category: str = Field(min_length=1, max_length=80)
-    date_time: str
-    ticket_price: float = Field(ge=0, allow_inf_nan=False)
-    seats_available: int = Field(ge=0)
-
-    @field_validator("date_time")
-    @classmethod
-    def validate_starts_at(cls, value: str) -> str:
-        return _parse_datetime(value).isoformat()
-
-
-class EventUpdate(EventFields):
-    event_code: Optional[str] = Field(default=None, min_length=1, max_length=50)
-    name: Optional[str] = Field(default=None, min_length=1, max_length=160)
-    venue: Optional[str] = Field(default=None, min_length=1, max_length=160)
-    category: Optional[str] = Field(default=None, min_length=1, max_length=80)
-    date_time: Optional[str] = None
-    ticket_price: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
-    seats_available: Optional[int] = Field(default=None, ge=0)
-
-    @field_validator("date_time")
-    @classmethod
-    def validate_starts_at(cls, value: Optional[str]) -> Optional[str]:
-        return _parse_datetime(value).isoformat() if value is not None else None
-
-
-class BookingInput(BaseModel):
-    tickets: int = Field(ge=1, strict=True)
-
-
-class SeatInput(BaseModel):
-    seats: int = Field(ge=1, strict=True)
 
 
 def create_app(
@@ -238,8 +176,7 @@ def create_app(
         changes = update.model_dump(exclude_unset=True)
         if None in changes.values():
             raise HTTPException(status_code=422, detail="Event fields cannot be null")
-        columns = {"date_time": "starts_at", "seats_available": "available_seats"}
-        changes = {columns.get(key, key): value for key, value in changes.items()}
+        changes = {EVENT_COLUMNS.get(key, key): value for key, value in changes.items()}
         if not changes:
             raise HTTPException(status_code=422, detail="At least one field is required")
         if _get_event_row(connection, event_id) is None:
@@ -307,9 +244,6 @@ def create_app(
                 ),
             )
             connection.commit()
-        except HTTPException:
-            connection.rollback()
-            raise
         except Exception:
             connection.rollback()
             raise
@@ -373,9 +307,6 @@ def create_app(
                 (booking["tickets"], booking["event_id"]),
             )
             connection.commit()
-        except HTTPException:
-            connection.rollback()
-            raise
         except Exception:
             connection.rollback()
             raise
@@ -409,16 +340,6 @@ def _auth_response(user_id: int, email: str, role: str, secret: str) -> dict:
         "email": email,
         "role": role,
     }
-
-
-def _parse_datetime(value: str) -> datetime:
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except (TypeError, ValueError) as error:
-        raise ValueError("Date/time must be a valid ISO-8601 value") from error
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
 
 
 def _date_boundary(value: str, end: bool) -> str:
