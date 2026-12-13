@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { formatDateTimeLocal } from "./dateTime.js";
+import { toEventPayload } from "./eventPayload.js";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 const EMPTY_EVENT = {
@@ -27,7 +29,13 @@ async function request(path, { token, ...options } = {}) {
   } catch {
     throw new Error("The API returned an invalid response.");
   }
-  if (!response.ok) throw new Error(body.detail || "Something went wrong. Please try again.");
+  if (!response.ok) {
+    const detail = body.detail;
+    const message = Array.isArray(detail)
+      ? detail.map((issue) => issue.msg).filter(Boolean).join("; ")
+      : detail;
+    throw new Error(message || "Something went wrong. Please try again.");
+  }
   return body;
 }
 
@@ -42,8 +50,8 @@ function formatDate(value) {
   }).format(new Date(value));
 }
 
-function isStarted(value) {
-  return new Date(value).getTime() <= Date.now();
+function isStarted(value, now = Date.now()) {
+  return new Date(value).getTime() <= now;
 }
 
 function money(value) {
@@ -77,6 +85,19 @@ function App() {
   const [seatAdds, setSeatAdds] = useState({});
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [now, setNow] = useState(Date.now());
+
+  useEffect(() => {
+    const starts = [...events, ...bookings]
+      .map((item) => new Date(item.starts_at).getTime())
+      .filter((timestamp) => timestamp > Date.now());
+    if (!starts.length) return;
+
+    const nextStart = Math.min(...starts);
+    const delay = Math.min(60_000, Math.max(1, nextStart - Date.now() + 1));
+    const timer = window.setTimeout(() => setNow(Date.now()), delay);
+    return () => window.clearTimeout(timer);
+  }, [events, bookings, now]);
 
   const notify = useCallback((message) => {
     setNotice(message);
@@ -187,7 +208,7 @@ function App() {
     setEditingId(event.id);
     setEventDraft({
       ...event,
-      starts_at: new Date(event.starts_at).toISOString().slice(0, 16),
+      starts_at: formatDateTimeLocal(event.starts_at),
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -195,12 +216,7 @@ function App() {
   async function saveEvent(event) {
     event.preventDefault();
     setBusy(true);
-    const payload = {
-      ...eventDraft,
-      starts_at: new Date(eventDraft.starts_at).toISOString(),
-      ticket_price: Number(eventDraft.ticket_price),
-      available_seats: Number(eventDraft.available_seats),
-    };
+    const payload = toEventPayload(eventDraft);
     try {
       await request(editingId ? `/api/events/${editingId}` : "/api/events", {
         method: editingId ? "PUT" : "POST",
@@ -292,7 +308,7 @@ function App() {
 
   const admin = session.role === "admin";
   return (
-    <div className="app-shell">
+    <div className="app-shell min-h-screen bg-[#f5f4ee] text-[#171913]">
       <header className="topbar">
         <button className="brand" onClick={() => setScreen("events")}><span className="brand-mark">g</span> gather<span className="brand-dot">.</span></button>
         <nav className="main-nav" aria-label="Main navigation">
@@ -344,7 +360,7 @@ function App() {
             </div>
             {events.length ? <div className="event-grid">
               {events.map((event, index) => {
-                const unavailable = event.available_seats < 1 || isStarted(event.starts_at);
+                const unavailable = event.available_seats < 1 || isStarted(event.starts_at, now);
                 return <article className="event-card" key={event.id}>
                   <div className={`event-poster poster-${index % 4}`}>
                     <span className="poster-category">{event.category}</span>
@@ -378,7 +394,7 @@ function App() {
         {screen === "bookings" && <section className="content-page">
           <div className="eyebrow"><span className="eyebrow-line" /> YOUR PLANS</div><div className="section-heading page-heading"><h2>My <em>bookings.</em></h2><p>{bookings.length.toString().padStart(2, "0")} RESERVATIONS</p></div>
           {bookings.length ? <div className="booking-list">{bookings.map((booking) => {
-            const canCancel = booking.status === "confirmed" && !isStarted(booking.starts_at);
+            const canCancel = booking.status === "confirmed" && !isStarted(booking.starts_at, now);
             return <article className="booking-row" key={booking.id}>
               <div className="booking-date-block"><span>{new Date(booking.starts_at).toLocaleDateString("en", { month: "short" })}</span><strong>{new Date(booking.starts_at).getDate()}</strong></div>
               <div className="booking-info"><span className="eyebrow">{booking.event_code}</span><h3>{booking.event_name}</h3><p>{booking.venue} · {formatDate(booking.starts_at)}</p></div>

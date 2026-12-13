@@ -358,6 +358,7 @@ def test_admin_can_add_seats_and_booking_rejects_past_events(client):
         )
         for seats in (0, -1, 1.5)
     ]
+    seats_after_invalid = add_seats.json()["available_seats"]
     booking = client.post(
         f"/api/events/{past['id']}/book",
         headers={"Authorization": f"Bearer {user_token}"},
@@ -369,4 +370,5 @@ def test_admin_can_add_seats_and_booking_rejects_past_events(client):
         422,
         422,
     ]
+    assert seats_after_invalid == 25
     assert booking.status_code == 409

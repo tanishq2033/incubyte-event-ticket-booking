@@ -48,4 +48,4 @@ When modifying these workflows, add tests before implementation and verify all r
 
 ## Verification
 
-Run the smallest relevant test set while iterating, then run the backend suite (`cd backend && python -m pytest -q`) and frontend production build (`npm run build --prefix frontend`) before completing a full-stack change. Update directly related setup, test, and AI-usage documentation.
+Run the smallest relevant test set while iterating, then run the backend suite (`cd backend && python -m pytest -q`), frontend tests (`npm test --prefix frontend`), and production build (`npm run build --prefix frontend`) before completing a full-stack change. Update directly related setup, test, and AI-usage documentation.

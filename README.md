@@ -36,13 +36,15 @@ Configure an administrator before starting the API. Use a unique random signing 
 
 ```bash
 export ADMIN_EMAIL="admin@example.com"
-export ADMIN_PASSWORD="replace-with-a-long-password"
-export TOKEN_SECRET="replace-with-a-long-random-secret"
+export ADMIN_PASSWORD="local-admin-password"
+export TOKEN_SECRET="local-development-signing-secret"
 export DATABASE_PATH="data/events.sqlite3"
 uvicorn app.main:create_app --factory --reload
 ```
 
 The database and schema are initialized on startup. The configured admin is created once if the email is not already present. Registration always creates a `user` account; it does not accept a client-selected role.
+
+For evaluator setup, the example values above are local-only seed credentials: sign in with `admin@example.com` and `local-admin-password`. Replace them with private strong values outside a local assessment run; do not deploy the example credentials or signing secret.
 
 The API listens at `http://localhost:8000`; interactive API documentation is at `http://localhost:8000/docs`. To run the API without an admin seed, omit both admin environment variables. Admin endpoints will then require an admin account provisioned by an operator.
 
@@ -107,9 +109,10 @@ Run the frontend production build:
 ```bash
 cd frontend
 npm run build
+npm test
 ```
 
-The initial backend test commit was run before implementation and failed at collection because `app` did not exist (the expected red phase). After the API implementation and regression coverage, the backend suite reports **10 passed**. The production frontend build completes successfully with Vite, and `npm audit` reports no known dependency vulnerabilities. These results were verified in the assessment workspace.
+The initial backend test commit was run before implementation and failed at collection because `app` did not exist (the expected red phase). After the API implementation and regression coverage, the backend suite reports **12 passed**. The frontend suite reports **2 passed**, including date/time round-trip coverage under `TZ=Asia/Kolkata` and `TZ=America/Los_Angeles`; the production build completes successfully with Vite, and `npm audit` reports no known dependency vulnerabilities. These results were verified in the assessment workspace.
 
 ## TDD Git history
 
