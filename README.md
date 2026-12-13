@@ -112,11 +112,11 @@ npm run build
 npm test
 ```
 
-The initial backend test commit was run before implementation and failed at collection because `app` did not exist (the expected red phase). After the API implementation and regression coverage, the backend suite reports **12 passed**. The frontend suite reports **2 passed**, including date/time round-trip coverage under `TZ=Asia/Kolkata` and `TZ=America/Los_Angeles`; the production build completes successfully with Vite, and `npm audit` reports no known dependency vulnerabilities. These results were verified in the assessment workspace.
+The initial backend test commit preceded the implementation, but its first run failed during test collection because `app` did not exist. That import failure was not a meaningful behavioral red result, so the initial history does not prove a separate Red–Green cycle for every requirement. The API suite now reports **12 passed**. The frontend suite reports **2 passed**, including date/time round-trip coverage under `TZ=Asia/Kolkata` and `TZ=America/Los_Angeles`; the production build completes successfully with Vite, and `npm audit` reports no known dependency vulnerabilities. These results were verified both in the assessment workspace and from a fresh clone of the verified bundle.
 
 ## TDD Git history
 
-This repository was initialized in the assessment workspace on 2026-12-13. The history separates the initial failing API test commit (`test:`), the working API and SPA (`feat:`), and the SQLite concurrency regression/final refinements (`refactor:`). The first red run failed during test collection because the implementation module did not yet exist; it was followed by passing test runs as the implementation was added. See `.github/copilot-instructions.md` for the required step-by-step workflow for future features.
+This repository was initialized in the assessment workspace on 2026-12-13. The initial commits separate the API tests (`test:`), implementation (`feat:`), and refactor (`refactor:`). Later audit coverage was added in a separate `test:` commit before its corresponding UI/API corrections (`fix:`). See `.github/copilot-instructions.md` for the required step-by-step workflow for future features.
 
 ## My AI Usage
 
