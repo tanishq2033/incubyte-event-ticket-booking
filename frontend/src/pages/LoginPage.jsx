@@ -1,18 +1,21 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { authPath, returnPath } from "../bookingAuth.js";
 import { useGather } from "../context/GatherContext.jsx";
 
 export default function LoginPage() {
   const { login } = useGather();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const redirect = searchParams.get("redirect") || "/";
+  const redirect = returnPath(searchParams.get("redirect"));
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
 
-  function handleSubmit(e) {
+  const [busy, setBusy] = useState(false);
+
+  async function handleSubmit(e) {
     e.preventDefault();
     setError("");
     if (!email.trim() || !email.includes("@")) {
@@ -23,13 +26,15 @@ export default function LoginPage() {
       setError("Password must be at least 6 characters.");
       return;
     }
-    const user = login({ email });
-    navigate(user.role === "admin" && redirect === "/" ? "/admin" : redirect);
-  }
-
-  function signInDemo(demoEmail, roleHint) {
-    const user = login({ email: demoEmail, roleHint });
-    navigate(user.role === "admin" && redirect === "/" ? "/admin" : redirect);
+    setBusy(true);
+    try {
+      const user = await login({ email, password });
+      navigate(user.role === "admin" && redirect === "/" ? "/admin" : redirect, { replace: true });
+    } catch (failure) {
+      setError(failure.message || "Unable to sign in.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -78,36 +83,17 @@ export default function LoginPage() {
 
           <button
             type="submit"
+            disabled={busy}
             className="w-full rounded-md bg-[#191919] py-2.5 text-sm font-medium text-[#FAF9F6] transition-colors hover:bg-[#333333]"
           >
             Sign In
           </button>
         </form>
 
-        <div className="mt-6 border-t border-[#E8E5DF] pt-5">
-          <p className="text-xs font-medium text-[#77736E]">Quick preview accounts</p>
-          <div className="mt-2.5 grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => signInDemo("maya@gather.events", "customer")}
-              className="rounded-md border border-[#E8E5DF] bg-[#FAF9F6] px-3 py-2 text-xs font-medium text-[#191919] transition-colors hover:border-[#A65D43]"
-            >
-              Customer (Maya)
-            </button>
-            <button
-              type="button"
-              onClick={() => signInDemo("admin@gather.events", "admin")}
-              className="rounded-md border border-[#E8E5DF] bg-[#FAF9F6] px-3 py-2 text-xs font-medium text-[#A65D43] transition-colors hover:border-[#A65D43]"
-            >
-              Admin (Julian)
-            </button>
-          </div>
-        </div>
-
         <p className="mt-6 text-center text-xs text-[#77736E]">
           New to gather.?{" "}
           <Link
-            to="/register"
+            to={authPath("register", redirect)}
             className="font-medium text-[#A65D43] underline underline-offset-4 hover:text-[#8E4D36]"
           >
             Create an account

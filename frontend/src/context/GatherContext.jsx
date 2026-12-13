@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
-import { INITIAL_BOOKINGS, INITIAL_EVENTS, INITIAL_USERS } from "../data/mockData.js";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { INITIAL_BOOKINGS, INITIAL_EVENTS } from "../data/mockData.js";
+import { apiRequest } from "../api.js";
 import { isEventStarted } from "../utils/format.js";
 
 const GatherContext = createContext(null);
@@ -7,8 +8,15 @@ const GatherContext = createContext(null);
 export function GatherProvider({ children }) {
   const [events, setEvents] = useState(INITIAL_EVENTS);
   const [bookings, setBookings] = useState(INITIAL_BOOKINGS);
-  const [users, setUsers] = useState(INITIAL_USERS);
-  const [currentUser, setCurrentUser] = useState(INITIAL_USERS[0]);
+  const [session, setSession] = useState(() => {
+    try {
+      const saved = JSON.parse(window.sessionStorage.getItem("gather-auth"));
+      return saved?.expiresAt > Date.now() ? saved : null;
+    } catch {
+      return null;
+    }
+  });
+  const currentUser = session?.user ?? null;
   const [toast, setToast] = useState(null);
 
   const showToast = useCallback((message, tone = "default") => {
@@ -21,76 +29,50 @@ export function GatherProvider({ children }) {
 
   const dismissToast = useCallback(() => setToast(null), []);
 
-  const login = useCallback(
-    ({ email, roleHint }) => {
-      const normalized = email.trim().toLowerCase();
-      const existing = users.find((u) => u.email.toLowerCase() === normalized);
-      if (existing) {
-        setCurrentUser(existing);
-        showToast(`Welcome back, ${existing.name.split(" ")[0]}.`);
-        return existing;
-      }
-      const derivedName = normalized
-        .split("@")[0]
-        .replace(/[._-]/g, " ")
-        .replace(/\b\w/g, (c) => c.toUpperCase());
-      const created = {
-        id: `usr-${Date.now()}`,
-        name: derivedName || "Guest Member",
-        email: normalized,
-        role: roleHint === "admin" || normalized.includes("admin") ? "admin" : "customer",
-        city: "San Francisco",
-        memberSince: "December 2026",
-        bio: "Event enthusiast exploring local gatherings on gather.",
-        newsletter: true,
-      };
-      setUsers((prev) => [...prev, created]);
-      setCurrentUser(created);
-      showToast(`Signed in as ${created.name}.`);
-      return created;
-    },
-    [showToast, users],
-  );
+  useEffect(() => {
+    if (!session) {
+      window.sessionStorage.removeItem("gather-auth");
+      return;
+    }
+    window.sessionStorage.setItem("gather-auth", JSON.stringify(session));
+    const timer = window.setTimeout(() => setSession(null), Math.max(0, session.expiresAt - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [session]);
 
-  const register = useCallback(
-    ({ name, email, city }) => {
-      const normalized = email.trim().toLowerCase();
-      if (users.some((u) => u.email.toLowerCase() === normalized)) {
-        return { error: "An account with this email already exists." };
-      }
-      const newUser = {
-        id: `usr-${Date.now()}`,
-        name: name.trim(),
-        email: normalized,
-        role: "customer",
-        city: city?.trim() || "San Francisco",
-        memberSince: "December 2026",
-        bio: "New member discovering live cultural experiences on gather.",
-        newsletter: true,
-      };
-      setUsers((prev) => [...prev, newUser]);
-      setCurrentUser(newUser);
-      showToast(`Welcome to gather., ${newUser.name.split(" ")[0]}.`);
-      return { user: newUser };
-    },
-    [showToast, users],
-  );
+  const authenticate = useCallback(async (action, { email, password, name, city }) => {
+    const account = await apiRequest(`/api/auth/${action}`, {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    });
+    const payload = account.access_token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const expiresAt = JSON.parse(window.atob(payload)).exp * 1000;
+    const user = {
+      id: account.email,
+      email: account.email,
+      role: account.role === "admin" ? "admin" : "customer",
+      name: name?.trim() || account.email.split("@")[0],
+      city: city?.trim() || "",
+      memberSince: "",
+      bio: "",
+      newsletter: false,
+    };
+    setSession({ user, accessToken: account.access_token, expiresAt });
+    showToast(action === "register" ? "Account created." : "Signed in.");
+    return user;
+  }, [showToast]);
+
+  const login = useCallback(credentials => authenticate("login", credentials), [authenticate]);
+  const register = useCallback(credentials => authenticate("register", credentials), [authenticate]);
 
   const logout = useCallback(() => {
-    setCurrentUser(null);
+    setSession(null);
     showToast("You have been signed out.");
   }, [showToast]);
 
-  const updateProfile = useCallback(
-    (updates) => {
-      if (!currentUser) return;
-      const updated = { ...currentUser, ...updates };
-      setCurrentUser(updated);
-      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
-      showToast("Profile preferences saved.");
-    },
-    [currentUser, showToast],
-  );
+  const updateProfile = useCallback((updates) => {
+    setSession(previous => previous && { ...previous, user: { ...previous.user, ...updates } });
+    showToast("Profile preferences saved.");
+  }, [showToast]);
 
   const bookEvent = useCallback(
     ({ eventId, tickets, attendeeName, attendeeEmail, sectionName, seatLabels, unitPrice }) => {

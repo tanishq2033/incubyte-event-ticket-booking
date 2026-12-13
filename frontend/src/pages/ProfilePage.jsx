@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Shield, Ticket, UserCheck } from "lucide-react";
+import { Shield, Ticket } from "lucide-react";
 import { useGather } from "../context/GatherContext.jsx";
 import { isEventStarted } from "../utils/format.js";
 
 export default function ProfilePage() {
-  const { currentUser, userBookings, updateProfile, login, logout } = useGather();
+  const { currentUser, userBookings, updateProfile, logout } = useGather();
   const navigate = useNavigate();
 
   const [name, setName] = useState(currentUser?.name || "");
@@ -174,49 +174,7 @@ export default function ProfilePage() {
             )}
           </div>
 
-          <div className="rounded-md border border-[#E8E5DF] bg-white p-5">
-            <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-[#77736E]">
-              <UserCheck className="h-4 w-4 text-[#A65D43]" />
-              Preview mode switch
-            </div>
-            <p className="mt-2 text-xs leading-relaxed text-[#77736E]">
-              Switch between Customer and Admin views to inspect both role interfaces.
-            </p>
-            <div className="mt-3 flex gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const u = login({ email: "maya@gather.events", roleHint: "customer" });
-                  setName(u.name);
-                  setCity(u.city);
-                  setBio(u.bio);
-                }}
-                className={`flex-1 rounded-md border py-2 text-xs font-medium ${
-                  currentUser.role === "customer"
-                    ? "border-[#191919] bg-[#191919] text-[#FAF9F6]"
-                    : "border-[#E8E5DF] bg-[#FAF9F6] text-[#191919]"
-                }`}
-              >
-                Customer
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const u = login({ email: "admin@gather.events", roleHint: "admin" });
-                  setName(u.name);
-                  setCity(u.city);
-                  setBio(u.bio);
-                }}
-                className={`flex-1 rounded-md border py-2 text-xs font-medium ${
-                  currentUser.role === "admin"
-                    ? "border-[#A65D43] bg-[#A65D43] text-white"
-                    : "border-[#E8E5DF] bg-[#FAF9F6] text-[#191919]"
-                }`}
-              >
-                Admin
-              </button>
-            </div>
-          </div>
+
         </div>
       </div>
     </div>

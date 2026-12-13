@@ -44,7 +44,7 @@ export default function EventDetailsPage() {
 
   function handleProceed() {
     if (!currentUser) {
-      navigate(`/login?redirect=${encodeURIComponent(`/events/${event.id}`)}`);
+      navigate(`/login?redirect=${encodeURIComponent(`/book/${event.id}?qty=${safeQuantity}`)}`);
       return;
     }
     navigate(`/book/${event.id}?qty=${safeQuantity}`);
@@ -242,7 +242,7 @@ export default function EventDetailsPage() {
                     Sign in required to book
                   </button>
                   <Link
-                    to={`/login?redirect=${encodeURIComponent(`/events/${event.id}`)}`}
+                    to={`/login?redirect=${encodeURIComponent(`/book/${event.id}?qty=${safeQuantity}`)}`}
                     className="block w-full rounded-md bg-[#A65D43] py-3 text-center text-sm font-medium text-white transition-colors hover:bg-[#8E4D36]"
                   >
                     Sign In to Reserve

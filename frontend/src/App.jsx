@@ -4,6 +4,7 @@ import { GatherProvider } from "./context/GatherContext.jsx";
 import Navbar from "./components/Navbar.jsx";
 import Footer from "./components/Footer.jsx";
 import Toast from "./components/Toast.jsx";
+import BookingSessionGate from "./components/BookingSessionGate.jsx";
 import HomePage from "./pages/HomePage.jsx";
 import ExplorePage from "./pages/ExplorePage.jsx";
 import EventDetailsPage from "./pages/EventDetailsPage.jsx";
@@ -30,6 +31,7 @@ export function AppRoutes() {
       <ScrollToTop />
       <Navbar />
       <main className="flex-1">
+        <BookingSessionGate>
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/explore" element={<ExplorePage />} />
@@ -45,6 +47,7 @@ export function AppRoutes() {
           <Route path="/admin/events/:id/edit" element={<EventFormPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </BookingSessionGate>
       </main>
       <Footer />
       <Toast />

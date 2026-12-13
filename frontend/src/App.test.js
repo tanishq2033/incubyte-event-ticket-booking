@@ -45,12 +45,21 @@ after(() => {
   if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-async function mountApp(t, initialUrl = "/") {
+async function mountApp(t, initialUrl = "/", role = "customer") {
   const dom = new JSDOM("<div id='root'></div>", {
     url: `http://localhost:5173${initialUrl}`,
   });
   const { window } = dom;
   window.scrollTo = () => {};
+  window.sessionStorage.setItem("gather-auth", JSON.stringify({
+    expiresAt: Date.now() + 60_000,
+    user: {
+      id: role === "admin" ? "usr-admin-1" : "usr-customer-1",
+      name: role === "admin" ? "Julian Mercer" : "Maya Lin",
+      email: role === "admin" ? "admin@example.test" : "maya@example.test",
+      role,
+    },
+  }));
   Object.assign(globalThis, {
     window,
     document: window.document,
@@ -154,13 +163,8 @@ test("My Tickets shows tabs, ticket details modal, and cancellation confirmation
   assert.ok(document.body.textContent.includes("Booking cancelled and seats restored."));
 });
 
-test("Admin Dashboard switches role, adds seats, and opens Create Event form", async (t) => {
-  await mountApp(t, "/admin");
-  const switchBtn = findButton("Switch to Admin Preview");
-  assert.ok(switchBtn);
-  await act(async () => {
-    switchBtn.click();
-  });
+test("Admin Dashboard adds seats and opens Create Event form", async (t) => {
+  await mountApp(t, "/admin", "admin");
 
   assert.ok(document.body.textContent.includes("Manage events"));
   const addSeatsBtn = findButton("Add Seats");

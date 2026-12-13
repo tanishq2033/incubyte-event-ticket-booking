@@ -13,7 +13,7 @@ import {
 } from "../utils/format.js";
 
 export default function AdminDashboardPage() {
-  const { events, currentUser, login, deleteEvent, addSeats } = useGather();
+  const { events, currentUser, deleteEvent, addSeats } = useGather();
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -53,16 +53,15 @@ export default function AdminDashboardPage() {
         <ShieldAlert className="mx-auto h-8 w-8 text-[#A65D43]" />
         <h1 className="mt-4 text-2xl font-medium text-[#191919]">Admin access required</h1>
         <p className="mt-2 text-sm text-[#77736E]">
-          Switch to the Admin preview account to manage events, seat inventory, and listings.
+          Sign in with an administrator account to manage events and seats.
         </p>
         <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
-          <button
-            type="button"
-            onClick={() => login({ email: "admin@gather.events", roleHint: "admin" })}
+          <Link
+            to="/login?redirect=%2Fadmin"
             className="rounded-md bg-[#A65D43] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#8E4D36]"
           >
-            Switch to Admin Preview
-          </button>
+            Sign In
+          </Link>
           <Link
             to="/explore"
             className="rounded-md border border-[#E8E5DF] bg-white px-5 py-2.5 text-sm font-medium text-[#191919] hover:bg-[#FAF9F6]"

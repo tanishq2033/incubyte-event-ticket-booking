@@ -1,10 +1,13 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { authPath, returnPath } from "../bookingAuth.js";
 import { useGather } from "../context/GatherContext.jsx";
 
 export default function RegisterPage() {
   const { register } = useGather();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const redirect = returnPath(searchParams.get("redirect"), "/explore");
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -15,7 +18,9 @@ export default function RegisterPage() {
 
   const passwordValid = password.length >= 8 && /\d/.test(password);
 
-  function handleSubmit(e) {
+  const [busy, setBusy] = useState(false);
+
+  async function handleSubmit(e) {
     e.preventDefault();
     setError("");
     if (name.trim().length < 2) {
@@ -35,12 +40,15 @@ export default function RegisterPage() {
       return;
     }
 
-    const res = register({ name, email, city });
-    if (res.error) {
-      setError(res.error);
-      return;
+    setBusy(true);
+    try {
+      await register({ name, email, city, password });
+      navigate(redirect, { replace: true });
+    } catch (failure) {
+      setError(failure.message || "Unable to create the account.");
+    } finally {
+      setBusy(false);
     }
-    navigate("/explore");
   }
 
   return (
@@ -137,6 +145,7 @@ export default function RegisterPage() {
 
           <button
             type="submit"
+            disabled={busy}
             className="w-full rounded-md bg-[#A65D43] py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#8E4D36]"
           >
             Create Account
@@ -146,7 +155,7 @@ export default function RegisterPage() {
         <p className="mt-6 text-center text-xs text-[#77736E]">
           Already have an account?{" "}
           <Link
-            to="/login"
+            to={authPath("login", redirect)}
             className="font-medium text-[#191919] underline underline-offset-4 hover:text-[#A65D43]"
           >
             Sign In
