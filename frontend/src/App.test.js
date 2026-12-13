@@ -1,91 +1,180 @@
 import assert from "node:assert/strict";
-import { test, before } from "node:test";
+import fs from "node:fs";
+import path from "node:path";
+import { after, before, test } from "node:test";
+import { pathToFileURL } from "node:url";
 import { JSDOM } from "jsdom";
-import { createServer } from "vite";
+import { build } from "vite";
+import react from "@vitejs/plugin-react";
 import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 
-let App, createRoot;
+let App, tmpDir;
+
 before(async () => {
-  const server = await createServer({
-    configFile: false, esbuild: { jsx: "automatic" },
-    server: { middlewareMode: true, hmr: false, ws: false },
-    optimizeDeps: { noDiscovery: true },
+  tmpDir = fs.mkdtempSync(path.resolve(".tmp-ui-test-"));
+  await build({
+    configFile: false,
+    mode: "development",
+    logLevel: "silent",
+    plugins: [react()],
+    build: {
+      outDir: tmpDir,
+      emptyOutDir: true,
+      lib: {
+        entry: path.resolve("src/App.jsx"),
+        formats: ["es"],
+        fileName: () => "app.mjs",
+      },
+      rollupOptions: {
+        external: [
+          "react",
+          "react-dom",
+          "react-dom/client",
+          "react/jsx-runtime",
+          "react-router-dom",
+          "lucide-react",
+        ],
+      },
+    },
   });
-  try {
-    App = (await server.ssrLoadModule("/src/App.jsx")).default;
-  } finally {
-    await server.close();
-  }
+  App = (await import(pathToFileURL(path.join(tmpDir, "app.mjs")).href)).default;
 });
 
-const future = new Date(Date.now() + 86400000).toISOString();
-const event = {
-  id: 1, name: "Festival", category: "Music", venue: "Park", event_code: "F1",
-  date_time: future, seats_available: 2, ticket_price: 25,
-};
-const button = label => [...document.querySelectorAll("button")]
-  .find(el => el.textContent.trim().startsWith(label));
-const click = label => act(async () => button(label).click());
+after(() => {
+  if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
+});
 
-async function render(t, role, routes) {
-  const { window } = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
+async function mountApp(t, initialUrl = "/") {
+  const dom = new JSDOM("<div id='root'></div>", {
+    url: `http://localhost:5173${initialUrl}`,
+  });
+  const { window } = dom;
   window.scrollTo = () => {};
   Object.assign(globalThis, {
-    window, document: window.document, localStorage: window.localStorage,
-    FormData: window.FormData, IS_REACT_ACT_ENVIRONMENT: true,
+    window,
+    document: window.document,
+    FormData: window.FormData,
+    HTMLElement: window.HTMLElement,
+    Node: window.Node,
+    IS_REACT_ACT_ENVIRONMENT: true,
   });
-  const session = { email: "test@example.com", access_token: "token", role };
-  if (role) localStorage.setItem("gather-session", JSON.stringify(session));
-  const calls = [];
-  t.mock.method(globalThis, "fetch", async (url, options) => {
-    const path = new URL(url).pathname;
-    calls.push([path, options]);
-    return Response.json(routes[path] ?? { detail: "Expired" }, {
-      status: path in routes ? 200 : 401,
-    });
-  });
-  ({ createRoot } = await import("react-dom/client"));
+
   const root = createRoot(document.querySelector("#root"));
   t.after(async () => {
     await act(async () => root.unmount());
     window.close();
   });
-  await act(async () => root.render(createElement(App)));
-  return calls;
+
+  await act(async () => {
+    root.render(createElement(App));
+  });
+  return dom;
 }
 
-test("users can book and cancel, with no admin or unavailable actions", async t => {
-  const calls = await render(t, "user", {
-    "/api/events": [event, { ...event, id: 2, seats_available: 0 },
-      { ...event, id: 3, date_time: "2020-01-01T00:00:00Z" }],
-    "/api/events/1/book": { tickets: 1 },
-    "/api/bookings/me": [{ id: 5, status: "confirmed", starts_at: future,
-      event_name: "Festival", tickets: 1, total_price: 25 }],
-    "/api/bookings/5/cancel": { status: "cancelled" },
+const findButton = (text) =>
+  [...document.querySelectorAll("button")].find((b) => b.textContent.includes(text));
+
+test("renders homepage editorial hero, categories, and upcoming events", async (t) => {
+  await mountApp(t, "/");
+  const text = document.body.textContent;
+  assert.ok(text.includes("Good things happen when we get together."));
+  assert.ok(text.includes("Find experiences, meet people and make plans worth remembering."));
+  assert.ok(text.includes("Music & Concerts"));
+  assert.ok(text.includes("Candlelight Quartet at The Conservatory"));
+});
+
+test("navigates to Explore Events and filters by category query parameter", async (t) => {
+  await mountApp(t, "/explore?category=Workshops");
+  const text = document.body.textContent;
+  assert.ok(text.includes("Explore events"));
+  assert.ok(text.includes("Wheel-Thrown Stoneware & Glaze Studio"));
+  assert.ok(!text.includes("Candlelight Quartet at The Conservatory"));
+});
+
+test("disables booking on sold-out and past events", async (t) => {
+  await mountApp(t, "/events/evt-107");
+  const soldOutBtn = findButton("Sold out");
+  assert.ok(soldOutBtn);
+  assert.equal(soldOutBtn.disabled, true);
+
+  await mountApp(t, "/events/evt-110");
+  const startedBtn = findButton("Event has already started");
+  assert.ok(startedBtn);
+  assert.equal(startedBtn.disabled, true);
+});
+
+test("completes booking flow from Event Details to Confirmation", async (t) => {
+  await mountApp(t, "/events/evt-101");
+  assert.ok(document.body.textContent.includes("Candlelight Quartet at The Conservatory"));
+
+  const plusBtn = document.querySelector('button[aria-label="Increase ticket quantity"]');
+  await act(async () => {
+    plusBtn.click();
   });
-  assert.equal(button("Manage events"), undefined);
-  assert.ok(button("Sold out").disabled);
-  assert.ok(button("Started").disabled);
-  await click("Book");
-  const booking = calls.find(([path]) => path.endsWith("/book"));
-  assert.deepEqual(JSON.parse(booking[1].body), { tickets: 1 });
-  assert.equal(booking[1].headers.Authorization, "Bearer token");
-  await click("My bookings");
-  await click("Cancel booking");
-  assert.ok(calls.some(([path]) => path === "/api/bookings/5/cancel"));
+
+  const reserveBtn = findButton("Reserve Tickets");
+  await act(async () => {
+    reserveBtn.click();
+  });
+
+  assert.ok(document.body.textContent.includes("Review & confirm your tickets"));
+  const confirmBtn = findButton("Confirm Reservation");
+  await act(async () => {
+    confirmBtn.click();
+  });
+
+  assert.ok(document.body.textContent.includes("Booking confirmed"));
+  assert.ok(document.body.textContent.includes("2 seats"));
 });
 
-test("dashboard Edit opens the populated admin form", async t => {
-  await render(t, "admin", { "/api/events": [event] });
-  await click("Edit");
-  assert.ok(button("Save changes"));
-  assert.equal(document.querySelector(".admin-page input").value, "Festival");
+test("My Tickets shows tabs, ticket details modal, and cancellation confirmation", async (t) => {
+  await mountApp(t, "/my-tickets");
+  assert.ok(document.body.textContent.includes("BKG-4821"));
+
+  const detailsBtn = findButton("View Details");
+  await act(async () => {
+    detailsBtn.click();
+  });
+  assert.ok(document.body.textContent.includes("Tickets reserved"));
+  await act(async () => {
+    findButton("Done").click();
+  });
+
+  const cancelBtn = [...document.querySelectorAll("button")].find(
+    (b) => b.textContent.trim() === "Cancel",
+  );
+  await act(async () => {
+    cancelBtn.click();
+  });
+  assert.ok(document.body.textContent.includes("Cancel this reservation?"));
+  await act(async () => {
+    findButton("Cancel Booking").click();
+  });
+  assert.ok(document.body.textContent.includes("Booking cancelled and seats restored."));
 });
 
-test("expired sessions return to login and allow switching to registration", async t => {
-  await render(t, "user", {});
-  assert.equal(localStorage.getItem("gather-session"), null);
-  assert.ok(button("Sign in"));
-  await click("Create an account");
-  assert.ok(button("Create account"));
+test("Admin Dashboard switches role, adds seats, and opens Create Event form", async (t) => {
+  await mountApp(t, "/admin");
+  const switchBtn = findButton("Switch to Admin Preview");
+  assert.ok(switchBtn);
+  await act(async () => {
+    switchBtn.click();
+  });
+
+  assert.ok(document.body.textContent.includes("Manage events"));
+  const addSeatsBtn = findButton("Add Seats");
+  await act(async () => {
+    addSeatsBtn.click();
+  });
+  assert.ok(document.body.textContent.includes("Additional seats to release"));
+
+  const createLink = [...document.querySelectorAll("a")].find((a) =>
+    a.textContent.includes("Create Event"),
+  );
+  await act(async () => {
+    createLink.click();
+  });
+  assert.ok(document.body.textContent.includes("Create a new event"));
+  assert.ok(document.body.textContent.includes("Unique event code"));
 });
