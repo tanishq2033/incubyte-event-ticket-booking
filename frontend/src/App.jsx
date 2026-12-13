@@ -13,7 +13,7 @@ const EMPTY_EVENT = {
   seats_available: "",
 };
 
-async function request(path, { token, ...options } = {}) {
+async function apiRequest(path, { token, ...options } = {}) {
   const response = await fetch(`${API_URL}${path}`, {
     ...options,
     headers: {
@@ -34,7 +34,9 @@ async function request(path, { token, ...options } = {}) {
     const message = Array.isArray(detail)
       ? detail.map((issue) => issue.msg).filter(Boolean).join("; ")
       : detail;
-    throw new Error(message || "Something went wrong. Please try again.");
+    const error = new Error(message || "Something went wrong. Please try again.");
+    error.status = response.status;
+    throw error;
   }
   return body;
 }
@@ -104,6 +106,28 @@ function App() {
     window.setTimeout(() => setNotice(""), 3800);
   }, []);
 
+  const signOut = useCallback(() => {
+    localStorage.removeItem("gather-session");
+    setSession(null);
+    setEvents([]);
+    setBookings([]);
+    setScreen("events");
+    setAuthMode("login");
+    setEditingId(null);
+    setEventDraft(EMPTY_EVENT);
+  }, []);
+
+  const request = useCallback(async (path, options) => {
+    try {
+      return await apiRequest(path, options);
+    } catch (error) {
+      if (error.status === 401 && options.token && options.token === session?.access_token) {
+        signOut();
+      }
+      throw error;
+    }
+  }, [session?.access_token, signOut]);
+
   const loadEvents = useCallback(async () => {
     if (!session?.access_token) return;
     const params = new URLSearchParams(
@@ -119,7 +143,7 @@ function App() {
     } catch (error) {
       notify(error.message);
     }
-  }, [filters, notify, session?.access_token]);
+  }, [filters, notify, request, session?.access_token]);
 
   const loadBookings = useCallback(async () => {
     if (!session?.access_token) return;
@@ -128,7 +152,7 @@ function App() {
     } catch (error) {
       notify(error.message);
     }
-  }, [notify, session?.access_token]);
+  }, [notify, request, session?.access_token]);
 
   useEffect(() => {
     if (session?.access_token) loadEvents();
@@ -205,6 +229,7 @@ function App() {
   }
 
   function startEdit(event) {
+    setScreen("admin");
     setEditingId(event.id);
     setEventDraft({
       ...event,
@@ -266,14 +291,6 @@ function App() {
     } catch (error) {
       notify(error.message);
     }
-  }
-
-  function signOut() {
-    localStorage.removeItem("gather-session");
-    setSession(null);
-    setEvents([]);
-    setBookings([]);
-    setScreen("events");
   }
 
   if (!session) {
