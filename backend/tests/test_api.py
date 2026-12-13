@@ -63,6 +63,11 @@ def test_register_login_and_role_assignment(client):
     assert login.json()["role"] == "user"
 
 
+def test_event_routes_require_authentication(client):
+    assert client.get("/api/events").status_code == 401
+    assert client.get("/api/events/search").status_code == 401
+
+
 def test_registration_rejects_duplicate_email_and_invalid_login(client):
     register(client)
     duplicate = client.post(
@@ -96,6 +101,7 @@ def test_only_admin_can_manage_events_and_codes_are_unique(client):
 
 
 def test_event_search_filters_upcoming_events(client):
+    user_token = register(client)
     admin_token = client.post(
         "/api/auth/login",
         json={"email": "admin@example.com", "password": "admin-password"},
@@ -111,16 +117,57 @@ def test_event_search_filters_upcoming_events(client):
         ticket_price=12,
     )
 
-    all_events = client.get("/api/events")
+    auth = {"Authorization": f"Bearer {user_token}"}
+    all_events = client.get("/api/events", headers=auth)
     filtered = client.get(
         "/api/events/search",
+        headers=auth,
         params={"category": "music", "min_price": 20, "max_price": 50},
+    )
+    venue_filtered = client.get(
+        "/api/events/search",
+        headers=auth,
+        params={"venue": "riverside", "end_date": "2035-12-31"},
     )
     assert all_events.status_code == 200
     assert len(all_events.json()) == 2
     assert [item["name"] for item in filtered.json()] == [
         "Summer Music Festival"
     ]
+    assert [item["name"] for item in venue_filtered.json()] == ["Indie Film Night"]
+
+
+def test_admin_can_update_and_delete_events_but_not_delete_booked_event(client):
+    user_token = register(client)
+    admin_token = client.post(
+        "/api/auth/login",
+        json={"email": "admin@example.com", "password": "admin-password"},
+    ).json()["access_token"]
+    admin_auth = {"Authorization": f"Bearer {admin_token}"}
+    user_auth = {"Authorization": f"Bearer {user_token}"}
+    event = create_event(client, admin_token).json()
+    updated = client.put(
+        f"/api/events/{event['id']}",
+        headers=admin_auth,
+        json={"name": "Summer Sessions", "ticket_price": 50},
+    )
+    booked = client.post(
+        f"/api/events/{event['id']}/book",
+        headers=user_auth,
+        json={"tickets": 1},
+    )
+    cannot_delete = client.delete(f"/api/events/{event['id']}", headers=admin_auth)
+    empty_event = create_event(
+        client, admin_token, event_code="EVT-2035-003"
+    ).json()
+    deleted = client.delete(f"/api/events/{empty_event['id']}", headers=admin_auth)
+
+    assert updated.status_code == 200
+    assert updated.json()["name"] == "Summer Sessions"
+    assert updated.json()["ticket_price"] == 50
+    assert booked.status_code == 201
+    assert cannot_delete.status_code == 409
+    assert deleted.status_code == 204
 
 
 def test_booking_enforces_quantity_availability_and_snapshots_price(client):
