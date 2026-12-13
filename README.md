@@ -113,13 +113,13 @@ The initial backend test commit was run before implementation and failed at coll
 
 ## TDD Git history
 
-This repository was initialized in the assessment workspace on 2026-12-13. The first commit contains the failing API tests and requirements; the feature commit contains the working FastAPI/SQLite API and React application; a final refactor commit contains refinements and verification. Each AI-assisted commit includes co-author trailers.
+This repository was initialized in the assessment workspace on 2026-12-13. The history separates the initial failing API test commit (`test:`), the working API and SPA (`feat:`), and the SQLite concurrency regression/final refinements (`refactor:`). The first red run failed during test collection because the implementation module did not yet exist; it was followed by passing test runs as the implementation was added. See `.github/copilot-instructions.md` for the required step-by-step workflow for future features.
 
 ## My AI Usage
 
-I used **Copilot SDK in VS Code** as an AI coding assistant. It helped structure the FastAPI/SQLite backend and React/Vite SPA, draft API tests before implementation, implement authentication and booking workflows, refine responsive styling, and interpret test/build failures. The tests provided a concrete feedback loop; one discovered issue (deleting an event with a booking) was covered by a failing test and fixed with a clear `409 Conflict` response.
+I used **Copilot SDK in VS Code** as an AI coding assistant. It helped structure the FastAPI/SQLite backend and React/Vite SPA, draft API tests before implementation, implement authentication and booking workflows, refine responsive styling, and interpret test/build failures. The tests provided a concrete feedback loop; issues found during testing (including deleting an event with a booking and SQLite worker-thread affinity) were covered by failing tests and fixed.
 
-The user-provided assessment request is preserved in `prompts/assessment-request.md`. The VS Code session interface does not provide an export of the complete raw assistant/user transcript to this workspace, so no synthetic or edited transcript is presented as an exact chat log. The included prompt file is the exact assessment text supplied for this work.
+No Gemini tool or session was used for this assessment. The user-provided assessment request is preserved in `prompts/assessment-request.md`. The VS Code session interface available during this work did not provide an export of the complete raw assistant/user transcript to this workspace, so no synthetic or edited transcript is presented as an exact chat log. Export the actual session using VS Code's **Chat: Export Session...** command if a complete transcript is required.
 
 ## Security notes
 
