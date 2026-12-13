@@ -114,6 +114,7 @@ def test_configured_frontend_is_served_with_spa_fallback_and_api_404(
         client_route = deployed_client.get("/events/42")
         asset = deployed_client.get("/assets/app.js")
         unknown_api = deployed_client.get("/api/unknown")
+        health = deployed_client.get("/health")
 
     assert homepage.status_code == 200
     assert homepage.text == "<main>Gather app</main>"
@@ -122,6 +123,8 @@ def test_configured_frontend_is_served_with_spa_fallback_and_api_404(
     assert asset.status_code == 200
     assert asset.text == "window.gather = true;"
     assert unknown_api.status_code == 404
+    assert health.status_code == 200
+    assert health.json() == {"status": "ok"}
 
 
 def test_cors_preflight_allows_local_frontend_bearer_requests(client):

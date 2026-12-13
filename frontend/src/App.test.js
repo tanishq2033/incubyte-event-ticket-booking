@@ -61,7 +61,7 @@ function mockBookingApi(t) {
   const bookings = INITIAL_BOOKINGS.map(bookingRow);
   const fetch = globalThis.fetch;
   globalThis.fetch = async (url, options = {}) => {
-    const { pathname, searchParams } = new URL(url);
+    const { pathname, searchParams } = new URL(url, "http://localhost:8000");
     if (pathname === "/api/events") return Response.json(resources);
     if (pathname === "/api/events/search") {
       return Response.json(resources.filter(event => event.category === searchParams.get("category")));
