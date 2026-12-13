@@ -46,6 +46,36 @@ def create_event(client, token, **overrides):
     )
 
 
+def test_admin_can_create_event_with_required_api_field_names(client):
+    login = client.post(
+        "/api/auth/login",
+        json={"email": "admin@example.com", "password": "admin-password"},
+    )
+    assert login.status_code == 200
+    payload = {
+        "event_code": "EVT-CONTRACT-001",
+        "name": "Tech Conference",
+        "venue": "Mumbai Convention Centre",
+        "category": "Technology",
+        "date_time": (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(),
+        "ticket_price": 500,
+        "seats_available": 100,
+    }
+
+    response = client.post(
+        "/api/events",
+        headers={"Authorization": f"Bearer {login.json()['access_token']}"},
+        json=payload,
+    )
+
+    assert response.status_code == 201, response.text
+    event = response.json()
+    assert event["date_time"] == payload["date_time"]
+    assert event["seats_available"] == 100
+    assert event["event_code"] == payload["event_code"]
+    assert event["ticket_price"] == 500
+
+
 def test_register_login_and_role_assignment(client):
     token = register(client)
     profile = client.get(
