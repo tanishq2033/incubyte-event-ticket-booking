@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { formatDateTimeLocal } from "./dateTime.js";
 import { toEventPayload } from "./eventPayload.js";
+import { formatDate, isStarted, money } from "./format.js";
+import { apiRequest } from "./api.js";
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 const EMPTY_EVENT = {
   event_code: "",
   name: "",
@@ -12,53 +13,6 @@ const EMPTY_EVENT = {
   ticket_price: "",
   seats_available: "",
 };
-
-async function apiRequest(path, { token, ...options } = {}) {
-  const response = await fetch(`${API_URL}${path}`, {
-    ...options,
-    headers: {
-      ...(options.body ? { "Content-Type": "application/json" } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...options.headers,
-    },
-  });
-  if (response.status === 204) return null;
-  let body;
-  try {
-    body = await response.json();
-  } catch {
-    throw new Error("The API returned an invalid response.");
-  }
-  if (!response.ok) {
-    const detail = body.detail;
-    const message = Array.isArray(detail)
-      ? detail.map((issue) => issue.msg).filter(Boolean).join("; ")
-      : detail;
-    const error = new Error(message || "Something went wrong. Please try again.");
-    error.status = response.status;
-    throw error;
-  }
-  return body;
-}
-
-function formatDate(value) {
-  return new Intl.DateTimeFormat("en", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(value));
-}
-
-function isStarted(value, now = Date.now()) {
-  return new Date(value).getTime() <= now;
-}
-
-function money(value) {
-  return new Intl.NumberFormat("en", { style: "currency", currency: "USD" }).format(value);
-}
 
 function App() {
   const [session, setSession] = useState(() => {
