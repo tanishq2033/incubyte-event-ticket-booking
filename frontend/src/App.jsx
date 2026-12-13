@@ -8,9 +8,9 @@ const EMPTY_EVENT = {
   name: "",
   venue: "",
   category: "",
-  starts_at: "",
+  date_time: "",
   ticket_price: "",
-  available_seats: "",
+  seats_available: "",
 };
 
 async function request(path, { token, ...options } = {}) {
@@ -89,7 +89,7 @@ function App() {
 
   useEffect(() => {
     const starts = [...events, ...bookings]
-      .map((item) => new Date(item.starts_at).getTime())
+      .map((item) => new Date(item.date_time ?? item.starts_at).getTime())
       .filter((timestamp) => timestamp > Date.now());
     if (!starts.length) return;
 
@@ -208,7 +208,7 @@ function App() {
     setEditingId(event.id);
     setEventDraft({
       ...event,
-      starts_at: formatDateTimeLocal(event.starts_at),
+      date_time: formatDateTimeLocal(event.date_time),
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -360,23 +360,23 @@ function App() {
             </div>
             {events.length ? <div className="event-grid">
               {events.map((event, index) => {
-                const unavailable = event.available_seats < 1 || isStarted(event.starts_at, now);
+                const unavailable = event.seats_available < 1 || isStarted(event.date_time, now);
                 return <article className="event-card" key={event.id}>
                   <div className={`event-poster poster-${index % 4}`}>
                     <span className="poster-category">{event.category}</span>
                     <span className="poster-index">G / {String(index + 1).padStart(2, "0")}</span>
                     <span className="poster-glyph">{["✳", "◒", "✦", "◉"][index % 4]}</span>
-                    <div className="poster-date">{new Date(event.starts_at).toLocaleDateString("en", { month: "short", day: "numeric" })}<b>{new Date(event.starts_at).getFullYear()}</b></div>
+                    <div className="poster-date">{new Date(event.date_time).toLocaleDateString("en", { month: "short", day: "numeric" })}<b>{new Date(event.date_time).getFullYear()}</b></div>
                   </div>
                   <div className="event-card-body">
-                    <div className="event-meta"><span>{event.venue}</span><span>{event.available_seats} SEATS LEFT</span></div>
+                    <div className="event-meta"><span>{event.venue}</span><span>{event.seats_available} SEATS LEFT</span></div>
                     <h3>{event.name}</h3>
-                    <p className="event-date">{formatDate(event.starts_at)}</p>
+                    <p className="event-date">{formatDate(event.date_time)}</p>
                     <div className="event-card-bottom">
                       <strong>{money(event.ticket_price)}<small> / ticket</small></strong>
                       <div className="booking-controls">
-                        <input aria-label={`Tickets for ${event.name}`} type="number" min="1" max={event.available_seats} value={quantities[event.id] || 1} disabled={unavailable} onChange={(e) => setQuantities({ ...quantities, [event.id]: e.target.value })} />
-                        <button className="button button-dark" disabled={busy || unavailable} onClick={() => book(event.id)}>{unavailable ? (event.available_seats < 1 ? "Sold out" : "Started") : "Book"} <span>↗</span></button>
+                        <input aria-label={`Tickets for ${event.name}`} type="number" min="1" max={event.seats_available} value={quantities[event.id] || 1} disabled={unavailable} onChange={(e) => setQuantities({ ...quantities, [event.id]: e.target.value })} />
+                        <button className="button button-dark" disabled={busy || unavailable} onClick={() => book(event.id)}>{unavailable ? (event.seats_available < 1 ? "Sold out" : "Started") : "Book"} <span>↗</span></button>
                       </div>
                     </div>
                     {admin && <div className="admin-card-actions">
@@ -413,12 +413,12 @@ function App() {
             <label>Event code<input required value={eventDraft.event_code} onChange={(e) => setEventDraft({ ...eventDraft, event_code: e.target.value })} placeholder="EVT-001" /></label>
             <label>Venue<input required value={eventDraft.venue} onChange={(e) => setEventDraft({ ...eventDraft, venue: e.target.value })} placeholder="Where it happens" /></label>
             <label>Category<input required value={eventDraft.category} onChange={(e) => setEventDraft({ ...eventDraft, category: e.target.value })} placeholder="Music, Food, Art..." /></label>
-            <label>Date & time<input required type="datetime-local" value={eventDraft.starts_at} onChange={(e) => setEventDraft({ ...eventDraft, starts_at: e.target.value })} /></label>
+            <label>Date & time<input required type="datetime-local" value={eventDraft.date_time} onChange={(e) => setEventDraft({ ...eventDraft, date_time: e.target.value })} /></label>
             <label>Price per ticket<input required type="number" min="0" step="0.01" value={eventDraft.ticket_price} onChange={(e) => setEventDraft({ ...eventDraft, ticket_price: e.target.value })} placeholder="0.00" /></label>
-            <label>Available seats<input required type="number" min="0" step="1" value={eventDraft.available_seats} onChange={(e) => setEventDraft({ ...eventDraft, available_seats: e.target.value })} placeholder="120" /></label>
+            <label>Available seats<input required type="number" min="0" step="1" value={eventDraft.seats_available} onChange={(e) => setEventDraft({ ...eventDraft, seats_available: e.target.value })} placeholder="120" /></label>
             <div className="event-form-actions"><button className="button button-primary" disabled={busy}>{editingId ? "Save changes" : "Publish event"} <span>↗</span></button>{editingId && <button type="button" className="button button-outline" onClick={() => { setEditingId(null); setEventDraft(EMPTY_EVENT); }}>Discard</button>}</div>
           </form>
-          <div className="admin-event-list"><h3>Upcoming events <span>{events.length}</span></h3>{events.map((event) => <div key={event.id} className="admin-event-row"><div><strong>{event.name}</strong><span>{event.event_code} · {event.available_seats} seats</span></div><div><button onClick={() => startEdit(event)}>Edit</button><button onClick={() => deleteEvent(event.id)}>Delete</button></div></div>)}</div>
+          <div className="admin-event-list"><h3>Upcoming events <span>{events.length}</span></h3>{events.map((event) => <div key={event.id} className="admin-event-row"><div><strong>{event.name}</strong><span>{event.event_code} · {event.seats_available} seats</span></div><div><button onClick={() => startEdit(event)}>Edit</button><button onClick={() => deleteEvent(event.id)}>Delete</button></div></div>)}</div>
         </section>}
       </main>
       <footer className="site-footer"><span className="brand"><span className="brand-mark">g</span> gather<span className="brand-dot">.</span></span><span>GOOD PLANS. GREAT PEOPLE. ✳</span><span>MADE FOR SHOWING UP.</span></footer>

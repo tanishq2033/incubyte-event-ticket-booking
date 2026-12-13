@@ -1,9 +1,19 @@
 export function toEventPayload(draft) {
-  const { id, ...event } = draft;
-  return {
+  const { id, starts_at, available_seats, ...event } = draft;
+  const values = {
     ...event,
-    starts_at: new Date(draft.starts_at).toISOString(),
     ticket_price: Number(draft.ticket_price),
-    available_seats: Number(draft.available_seats),
+  };
+  if ("date_time" in draft) {
+    return {
+      ...values,
+      date_time: new Date(draft.date_time).toISOString(),
+      seats_available: Number(draft.seats_available),
+    };
+  }
+  return {
+    ...values,
+    starts_at: new Date(starts_at).toISOString(),
+    available_seats: Number(available_seats),
   };
 }
