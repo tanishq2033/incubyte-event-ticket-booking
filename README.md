@@ -8,7 +8,7 @@ Gather is a full-stack event ticket booking application. Discover upcoming event
 - **API:** FastAPI with Python 3.10+
 - **Persistence:** SQLite on disk (`backend/data/events.sqlite3` by default)
 - **Authentication:** Signed, one-hour bearer tokens; PBKDF2-HMAC-SHA256 password hashes
-- **Tests:** pytest with FastAPI's TestClient
+- **Tests:** pytest with FastAPI's TestClient, Node's test runner and jsdom
 
 ## Features
 
@@ -87,6 +87,22 @@ All event and booking endpoints require `Authorization: Bearer <access_token>`. 
 | `GET` | `/api/bookings/me` | Authenticated |
 | `POST` | `/api/bookings/{id}/cancel` | Booking owner |
 
+Create events with the following JSON. Updates accept a subset of these fields.
+
+```json
+{
+  "event_code": "MUSIC-01",
+  "name": "Summer Festival",
+  "venue": "Central Park",
+  "category": "Music",
+  "date_time": "2035-06-15T18:30:00Z",
+  "ticket_price": 45.50,
+  "seats_available": 100
+}
+```
+
+Event responses also include the older names `starts_at` and `available_seats`. When writing, send only one name for each field. Book with `{"tickets": 2}` and add inventory with `{"seats": 5}`. Both counts must be positive JSON integers.
+
 Search query parameters: `name`, `venue`, `category`, `start_date`, `end_date`, `min_price`, and `max_price`. Date values accept ISO-8601 dates or date-times.
 
 ## Screenshots
@@ -112,7 +128,11 @@ npm run build
 npm test
 ```
 
-The initial backend test commit preceded the implementation, but its first run failed during test collection because `app` did not exist. That import failure was not a meaningful behavioral red result, so the initial history does not prove a separate Red–Green cycle for every requirement. The API suite now reports **12 passed**. The frontend suite reports **2 passed**, including date/time round-trip coverage under `TZ=Asia/Kolkata` and `TZ=America/Los_Angeles`; the production build completes successfully with Vite, and `npm audit` reports no known dependency vulnerabilities. These results were verified both in the assessment workspace and from a fresh clone of the verified bundle.
+The initial backend test commit preceded the implementation, but its first run failed during test collection because `app` did not exist. That import failure was not a meaningful behavioral red result, so the initial history does not prove a separate Red–Green cycle for every requirement.
+
+The current suite has **23 backend tests** and **6 frontend tests**. Backend tests use temporary SQLite files on disk. They cover simultaneous attempts to buy the final seat, reopening the database, authorization and inventory consistency. React tests use jsdom and stub HTTP responses to check user actions. They do not run a live browser against the API.
+
+The production build and frontend tests passed locally, with tests run in both Asia/Kolkata and America/Los_Angeles. The earlier clean-clone verification applies to the original bundle only.
 
 ## TDD Git history
 
@@ -122,10 +142,12 @@ This repository was initialized in the assessment workspace on 2026-12-13. The i
 
 I used **Copilot SDK in VS Code** as an AI coding assistant. It helped structure the FastAPI/SQLite backend and React/Vite SPA, draft API tests before implementation, implement authentication and booking workflows, refine responsive styling, and interpret test/build failures. The tests provided a concrete feedback loop; issues found during testing (including deleting an event with a booking and SQLite worker-thread affinity) were covered by failing tests and fixed.
 
+OpenAI Codex assisted with subsequent regression tests, API contract and validation fixes, signing key configuration, React workflows, refactoring and verification.
+
 No Gemini tool or session was used for this assessment. The user-provided assessment request is preserved in `prompts/assessment-request.md`. The VS Code session interface available during this work did not provide an export of the complete raw assistant/user transcript to this workspace, so no synthetic or edited transcript is presented as an exact chat log. Export the actual session using VS Code's **Chat: Export Session...** command if a complete transcript is required.
 
 ## Security notes
 
-- Set `TOKEN_SECRET`, `ADMIN_PASSWORD`, and database location through the environment; never use the development token-secret fallback in production.
+- Set `TOKEN_SECRET`, `ADMIN_PASSWORD`, and database location through the environment; without a configured secret each application instance generates its own random key. Set a stable private secret across workers and restarts to keep sessions valid.
 - Serve the app over HTTPS in production and use a strong unique administrator password.
 - This assessment implementation keeps token lifetime and access behavior intentionally simple; production deployments should add operational key rotation, login throttling, and security monitoring.
