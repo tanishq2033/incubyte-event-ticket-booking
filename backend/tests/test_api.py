@@ -68,6 +68,21 @@ def test_event_routes_require_authentication(client):
     assert client.get("/api/events/search").status_code == 401
 
 
+def test_cors_preflight_allows_local_frontend_bearer_requests(client):
+    response = client.options(
+        "/api/bookings/1/cancel",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "authorization,content-type",
+        },
+    )
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert "POST" in response.headers["access-control-allow-methods"]
+    assert "authorization" in response.headers["access-control-allow-headers"].lower()
+
+
 def test_registration_rejects_duplicate_email_and_invalid_login(client):
     register(client)
     duplicate = client.post(
@@ -124,6 +139,11 @@ def test_event_search_filters_upcoming_events(client):
         headers=auth,
         params={"category": "music", "min_price": 20, "max_price": 50},
     )
+    name_filtered = client.get(
+        "/api/events/search",
+        headers=auth,
+        params={"name": "summer music"},
+    )
     date_filtered = client.get(
         "/api/events/search",
         headers=auth,
@@ -140,6 +160,9 @@ def test_event_search_filters_upcoming_events(client):
     assert all_events.status_code == 200
     assert len(all_events.json()) == 2
     assert [item["name"] for item in filtered.json()] == [
+        "Summer Music Festival"
+    ]
+    assert [item["name"] for item in name_filtered.json()] == [
         "Summer Music Festival"
     ]
     assert len(date_filtered.json()) == 2
@@ -179,6 +202,42 @@ def test_admin_can_update_and_delete_events_but_not_delete_booked_event(client):
     assert deleted.status_code == 204
 
 
+def test_event_code_is_unique_on_update_and_booking_price_is_a_snapshot(client):
+    user_token = register(client)
+    admin_token = client.post(
+        "/api/auth/login",
+        json={"email": "admin@example.com", "password": "admin-password"},
+    ).json()["access_token"]
+    admin_auth = {"Authorization": f"Bearer {admin_token}"}
+    user_auth = {"Authorization": f"Bearer {user_token}"}
+    first = create_event(client, admin_token).json()
+    second = create_event(
+        client, admin_token, event_code="EVT-2035-002", name="Another Event"
+    ).json()
+
+    duplicate_code = client.put(
+        f"/api/events/{first['id']}",
+        headers=admin_auth,
+        json={"event_code": second["event_code"]},
+    )
+    booking = client.post(
+        f"/api/events/{first['id']}/book",
+        headers=user_auth,
+        json={"tickets": 2},
+    ).json()
+    price_change = client.put(
+        f"/api/events/{first['id']}",
+        headers=admin_auth,
+        json={"ticket_price": 100},
+    )
+    personal_bookings = client.get("/api/bookings/me", headers=user_auth).json()
+
+    assert duplicate_code.status_code == 409
+    assert price_change.status_code == 200
+    assert booking["total_price"] == 91
+    assert personal_bookings[0]["total_price"] == 91
+
+
 def test_booking_enforces_quantity_availability_and_snapshots_price(client):
     user_token = register(client)
     admin_token = client.post(
@@ -188,19 +247,31 @@ def test_booking_enforces_quantity_availability_and_snapshots_price(client):
     event = create_event(client, admin_token, available_seats=3).json()
     auth = {"Authorization": f"Bearer {user_token}"}
 
-    invalid_quantity = client.post(
-        f"/api/events/{event['id']}/book", headers=auth, json={"tickets": 0}
-    )
-    oversized = client.post(
-        f"/api/events/{event['id']}/book", headers=auth, json={"tickets": 4}
-    )
+    invalid_responses = [
+        client.post(
+            f"/api/events/{event['id']}/book", headers=auth, json={"tickets": tickets}
+        )
+        for tickets in (1.5, 0, -1, 4)
+    ]
+    seats_after_invalid = client.get("/api/events", headers=auth).json()[0][
+        "available_seats"
+    ]
     booked = client.post(
         f"/api/events/{event['id']}/book", headers=auth, json={"tickets": 2}
     )
     updated = client.get("/api/events", headers=auth)
 
-    assert invalid_quantity.status_code == 422
-    assert oversized.status_code == 409
+    assert [response.status_code for response in invalid_responses] == [
+        422,
+        422,
+        422,
+        409,
+    ]
+    assert all(
+        response.json().get("detail")
+        for response in invalid_responses
+    )
+    assert seats_after_invalid == 3
     assert booked.status_code == 201
     assert booked.json()["status"] == "confirmed"
     assert booked.json()["total_price"] == 91
@@ -279,10 +350,23 @@ def test_admin_can_add_seats_and_booking_rejects_past_events(client):
         headers={"Authorization": f"Bearer {admin_token}"},
         json={"seats": 5},
     )
+    invalid_seat_additions = [
+        client.post(
+            f"/api/events/{past['id']}/add-seats",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            json={"seats": seats},
+        )
+        for seats in (0, -1, 1.5)
+    ]
     booking = client.post(
         f"/api/events/{past['id']}/book",
         headers={"Authorization": f"Bearer {user_token}"},
         json={"tickets": 1},
     )
     assert add_seats.status_code == 200
+    assert [response.status_code for response in invalid_seat_additions] == [
+        422,
+        422,
+        422,
+    ]
     assert booking.status_code == 409
