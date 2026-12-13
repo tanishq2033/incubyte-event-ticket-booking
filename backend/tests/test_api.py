@@ -509,3 +509,26 @@ def test_unconfigured_apps_do_not_share_a_predictable_secret(tmp_path, monkeypat
     first = create_app(str(tmp_path / "first.sqlite3"))
     second = create_app(str(tmp_path / "second.sqlite3"))
     assert first.state.token_secret != second.state.token_secret
+
+
+def test_all_protected_operations_require_auth_and_admin_writes_require_role(client, admin):
+    event = create_event(client, admin).json()
+    path = f"/api/events/{event['id']}"
+    user = bearer(register(client))
+    writes = [
+        ("POST", "/api/events", event_payload(event_code="OTHER")),
+        ("PUT", path, {"name": "Changed"}),
+        ("POST", path + "/add-seats", {"seats": 3}),
+        ("DELETE", path, None),
+    ]
+    for method, url, body in writes:
+        assert client.request(method, url, json=body, headers=user).status_code == 403
+    for method, url, body in writes + [
+        ("GET", "/api/events", None),
+        ("GET", "/api/events/search", None),
+        ("GET", "/api/bookings/me", None),
+        ("POST", path + "/book", {"tickets": 1}),
+        ("POST", "/api/bookings/1/cancel", None),
+    ]:
+        assert client.request(method, url, json=body).status_code == 401
+    assert client.get("/api/events", headers=user).json() == [event]
