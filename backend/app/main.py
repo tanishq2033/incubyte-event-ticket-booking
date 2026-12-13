@@ -6,7 +6,7 @@ from typing import Optional
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 from .database import connect, initialize_database
 from .security import (
@@ -35,9 +35,9 @@ class EventInput(BaseModel):
     name: str = Field(min_length=1, max_length=160)
     venue: str = Field(min_length=1, max_length=160)
     category: str = Field(min_length=1, max_length=80)
-    starts_at: str
+    starts_at: str = Field(validation_alias=AliasChoices("date_time", "starts_at"))
     ticket_price: float = Field(ge=0, allow_inf_nan=False)
-    available_seats: int = Field(ge=0)
+    available_seats: int = Field(ge=0, validation_alias=AliasChoices("seats_available", "available_seats"))
 
     @field_validator("starts_at")
     @classmethod
@@ -427,7 +427,7 @@ def _now_iso() -> str:
 
 
 def _event_dict(row: sqlite3.Row) -> dict:
-    return dict(row)
+    return dict(row, date_time=row["starts_at"], seats_available=row["available_seats"])
 
 
 def _get_event_row(connection: sqlite3.Connection, event_id: int):
