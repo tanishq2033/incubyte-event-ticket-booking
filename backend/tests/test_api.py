@@ -455,3 +455,57 @@ def test_only_integer_counts_can_change_inventory(client, admin, action, key):
         assert result.status_code == 422, value
     assert client.get("/api/events", headers=bearer(admin)).json() == [event]
     assert client.get("/api/bookings/me", headers=bearer(admin)).json() == []
+
+
+def test_last_seat_can_only_be_sold_once(client, admin):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    event = create_event(client, admin, available_seats=1).json()
+    users = [register(client, f"buyer{i}@example.com") for i in range(2)]
+    ready = Barrier(2)
+
+    def buy(token):
+        ready.wait(timeout=5)
+        return client.post(
+            f"/api/events/{event['id']}/book", headers=bearer(token), json={"tickets": 1}
+        ).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(buy, users)) == [201, 409]
+    assert client.get("/api/events", headers=bearer(admin)).json()[0]["seats_available"] == 0
+    histories = [client.get("/api/bookings/me", headers=bearer(t)).json() for t in users]
+    assert sorted(map(len, histories)) == [0, 1]
+
+
+def test_bookings_survive_reopening_database(client, admin):
+    event = create_event(client, admin).json()
+    token = register(client)
+    booking = client.post(
+        f"/api/events/{event['id']}/book", headers=bearer(token), json={"tickets": 2}
+    )
+    assert booking.status_code == 201
+    with TestClient(create_app(database_path=client.app.state.database_path)) as reopened:
+        login = reopened.post("/api/auth/login", json={
+            "email": "user@example.com", "password": "user-password"
+        })
+        headers = bearer(login.json()["access_token"])
+        assert reopened.get("/api/bookings/me", headers=headers).json() == [booking.json()]
+        assert reopened.get("/api/events", headers=headers).json()[0]["seats_available"] == 18
+
+
+def test_expired_and_malformed_tokens_are_rejected(client, monkeypatch):
+    import time
+
+    token = register(client)
+    expiry = time.time() + 3601
+    monkeypatch.setattr(time, "time", lambda: expiry)
+    for invalid in (token, "malformed", "a.b.c"):
+        assert client.get("/api/events", headers=bearer(invalid)).status_code == 401
+
+
+def test_unconfigured_apps_do_not_share_a_predictable_secret(tmp_path, monkeypatch):
+    monkeypatch.delenv("TOKEN_SECRET", raising=False)
+    first = create_app(str(tmp_path / "first.sqlite3"))
+    second = create_app(str(tmp_path / "second.sqlite3"))
+    assert first.state.token_secret != second.state.token_secret
