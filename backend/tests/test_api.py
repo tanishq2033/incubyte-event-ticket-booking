@@ -402,3 +402,56 @@ def test_admin_can_add_seats_and_booking_rejects_past_events(client):
     ]
     assert seats_after_invalid == 25
     assert booking.status_code == 409
+
+
+@pytest.fixture
+def admin(client):
+    login = client.post(
+        "/api/auth/login",
+        json={"email": "admin@example.com", "password": "admin-password"},
+    )
+    return login.json()["access_token"]
+
+
+def bearer(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_update_and_search_use_public_event_fields(client, admin):
+    event = create_event(client, admin).json()
+    changes = {
+        "date_time": (datetime.now(timezone.utc) + timedelta(days=4)).isoformat(),
+        "seats_available": 7,
+    }
+    result = client.put(f"/api/events/{event['id']}", headers=bearer(admin), json=changes)
+    assert result.status_code == 200
+    assert changes.items() <= result.json().items()
+    found = client.get("/api/events/search", headers=bearer(admin)).json()
+    assert changes.items() <= found[0].items()
+
+
+def test_invalid_event_changes_leave_original_intact(client, admin):
+    event = create_event(client, admin).json()
+    for change in ({"name": None}, {"venue": "  "}, {"available_seats": True},
+                   {"ticket_price": False}, {"starts_at": None}):
+        response = client.put(f"/api/events/{event['id']}", headers=bearer(admin), json=change)
+        assert response.status_code == 422, change
+    assert client.get("/api/events", headers=bearer(admin)).json() == [event]
+
+
+def test_creation_rejects_blank_fields_and_invalid_seats(client, admin):
+    for key in ("event_code", "name", "venue", "category"):
+        assert create_event(client, admin, **{key: "  "}).status_code == 422
+    assert create_event(client, admin, available_seats=True).status_code == 422
+
+
+@pytest.mark.parametrize("action,key", [("book", "tickets"), ("add-seats", "seats")])
+def test_only_integer_counts_can_change_inventory(client, admin, action, key):
+    event = create_event(client, admin).json()
+    for value in (True, "1", 1.5, 0, -1):
+        result = client.post(
+            f"/api/events/{event['id']}/{action}", headers=bearer(admin), json={key: value}
+        )
+        assert result.status_code == 422, value
+    assert client.get("/api/events", headers=bearer(admin)).json() == [event]
+    assert client.get("/api/bookings/me", headers=bearer(admin)).json() == []
