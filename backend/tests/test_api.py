@@ -98,6 +98,32 @@ def test_event_routes_require_authentication(client):
     assert client.get("/api/events/search").status_code == 401
 
 
+def test_configured_frontend_is_served_with_spa_fallback_and_api_404(
+    tmp_path, monkeypatch
+):
+    static_dir = tmp_path / "static"
+    assets_dir = static_dir / "assets"
+    assets_dir.mkdir(parents=True)
+    (static_dir / "index.html").write_text("<main>Gather app</main>")
+    (assets_dir / "app.js").write_text("window.gather = true;")
+    monkeypatch.setenv("STATIC_DIR", str(static_dir))
+    app = create_app(database_path=str(tmp_path / "deployment.sqlite3"))
+
+    with TestClient(app) as deployed_client:
+        homepage = deployed_client.get("/")
+        client_route = deployed_client.get("/events/42")
+        asset = deployed_client.get("/assets/app.js")
+        unknown_api = deployed_client.get("/api/unknown")
+
+    assert homepage.status_code == 200
+    assert homepage.text == "<main>Gather app</main>"
+    assert client_route.status_code == 200
+    assert client_route.text == homepage.text
+    assert asset.status_code == 200
+    assert asset.text == "window.gather = true;"
+    assert unknown_api.status_code == 404
+
+
 def test_cors_preflight_allows_local_frontend_bearer_requests(client):
     response = client.options(
         "/api/bookings/1/cancel",
