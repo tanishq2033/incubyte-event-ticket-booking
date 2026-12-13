@@ -124,6 +124,14 @@ def test_event_search_filters_upcoming_events(client):
         headers=auth,
         params={"category": "music", "min_price": 20, "max_price": 50},
     )
+    date_filtered = client.get(
+        "/api/events/search",
+        headers=auth,
+        params={
+            "start_date": (datetime.now(timezone.utc) + timedelta(days=29)).date().isoformat(),
+            "end_date": (datetime.now(timezone.utc) + timedelta(days=31)).date().isoformat(),
+        },
+    )
     venue_filtered = client.get(
         "/api/events/search",
         headers=auth,
@@ -134,6 +142,7 @@ def test_event_search_filters_upcoming_events(client):
     assert [item["name"] for item in filtered.json()] == [
         "Summer Music Festival"
     ]
+    assert len(date_filtered.json()) == 2
     assert [item["name"] for item in venue_filtered.json()] == ["Indie Film Night"]
 
 
@@ -231,6 +240,27 @@ def test_cancellation_is_owner_only_idempotent_and_restores_seats(client):
     assert cancelled.json()["status"] == "cancelled"
     assert repeated.status_code == 409
     assert seats.json()[0]["available_seats"] == 5
+
+    late_event = create_event(
+        client, admin_token, event_code="EVT-2035-004", available_seats=1
+    ).json()
+    late_booking = client.post(
+        f"/api/events/{late_event['id']}/book",
+        headers={"Authorization": f"Bearer {first_token}"},
+        json={"tickets": 1},
+    ).json()
+    client.put(
+        f"/api/events/{late_event['id']}",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        json={
+            "starts_at": (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()
+        },
+    )
+    too_late = client.post(
+        f"/api/bookings/{late_booking['id']}/cancel",
+        headers={"Authorization": f"Bearer {first_token}"},
+    )
+    assert too_late.status_code == 409
 
 
 def test_admin_can_add_seats_and_booking_rejects_past_events(client):

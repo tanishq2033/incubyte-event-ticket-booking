@@ -89,7 +89,9 @@ Search query parameters: `name`, `venue`, `category`, `start_date`, `end_date`, 
 
 ## Screenshots
 
-The finished application screenshot is maintained at [`docs/screenshots/events-dashboard.png`](docs/screenshots/events-dashboard.png).
+The responsive event dashboard is shown below; the full-size image is available at [`docs/screenshots/events-dashboard.png`](docs/screenshots/events-dashboard.png).
+
+![Gather event dashboard on a mobile viewport](docs/screenshots/events-dashboard.png)
 
 ## Test and build results
 
@@ -107,7 +109,7 @@ cd frontend
 npm run build
 ```
 
-The initial backend test commit was run before implementation and failed at collection because `app` did not exist (the expected red phase). After the API implementation and test corrections, the backend suite reports **9 passed**. The production frontend build completes successfully with Vite, and `npm audit` reports no known dependency vulnerabilities. These results were verified in the assessment workspace.
+The initial backend test commit was run before implementation and failed at collection because `app` did not exist (the expected red phase). After the API implementation and regression coverage, the backend suite reports **10 passed**. The production frontend build completes successfully with Vite, and `npm audit` reports no known dependency vulnerabilities. These results were verified in the assessment workspace.
 
 ## TDD Git history
 
