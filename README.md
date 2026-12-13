@@ -67,7 +67,7 @@ cd frontend
 npm run build
 ```
 
-The static output is written to `frontend/dist/`. Run the API with production environment variables and serve the frontend from a static host configured to route SPA requests to `index.html`.
+The static output is written to `frontend/dist/`. Install `backend/requirements-runtime.txt` for the deployed API. The full `backend/requirements.txt` includes the test tools for local development and CI. Run the API with production environment variables and serve the frontend from a static host configured to route SPA requests to `index.html`.
 
 ## API overview
 
